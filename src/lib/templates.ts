@@ -212,10 +212,12 @@ function layoutFromRow(r: GeneratedRow): ArtLayout {
   const titleFont = clamp(innerW * 0.045, 2.6, 3.6);
   const squeeze = Math.min(1, availH / 100); // very short areas -> tighter header
 
-  // header: mantra (if any) on top, then title; without a default mantra the title goes first
-  const mantraC = topC + (hasMantra ? 4.5 : 11) * squeeze;
-  const titleC = topC + (hasMantra ? 10.5 : 5.2) * squeeze;
-  const headC = topC + 18.5 * squeeze;
+  // header (top to bottom): god symbol, mantra (if any), title
+  const iconSize = 6.4;
+  const iconC = topC + 4 * squeeze;
+  const mantraC = topC + (hasMantra ? 10.2 : 0) * squeeze;
+  const titleC = topC + (hasMantra ? 15.6 : 10.4) * squeeze;
+  const headC = topC + (hasMantra ? 23.5 : 18.3) * squeeze;
 
   const photoW = clamp(innerW * 0.27, 15, 23);
   const photoLeft = right - photoW;
@@ -223,6 +225,7 @@ function layoutFromRow(r: GeneratedRow): ArtLayout {
   return {
     bg: `/templates/art/${id}.webp`,
     left,
+    right,
     labelW: clamp((photoLeft - left - 2) * 0.4, 16, 29),
     rowFont,
     maxY: (y1 - 0.6) / 100,
@@ -232,8 +235,7 @@ function layoutFromRow(r: GeneratedRow): ArtLayout {
     headGap: pitch * 1.2,
     secGap: pitch * 1.55,
     photo: { left: photoLeft, top: (headC - 1.5) / PAGE_H_PER_W, w: photoW, h: photoW * 1.25 },
-    // god icon is part of the artwork for most designs -> only mantra + title are drawn
-    header: { y: titleC / PAGE_H_PER_W, stacked: true, iconY: titleC / PAGE_H_PER_W, mantraY: mantraC / PAGE_H_PER_W, iconSize: 0, titleFont },
+    header: { y: titleC / PAGE_H_PER_W, stacked: true, iconY: iconC / PAGE_H_PER_W, mantraY: mantraC / PAGE_H_PER_W, iconSize, titleFont },
     color: { title: head, heading: head, label: text, text, photoBorder },
     defaults: { title: "Biodata", mantra: CATEGORY_MANTRA[cat as TemplateCategory] ?? "" },
   };
@@ -375,6 +377,8 @@ export type ArtLayout = {
   headGap: number; // heading centre -> first row centre (cqw)
   secGap: number; // last row centre -> next heading centre (cqw)
   photo: { left: number; top: number; w: number; h: number; round?: boolean }; // %, %, cqw, cqw (round = circular photo, ring is part of the artwork)
+  /** Right edge of the printable area (%). Used to stretch the text to full width when the photo is on page 2. */
+  right?: number;
   header: { y: number; none?: boolean; stacked?: boolean; iconY?: number; mantraY?: number; iconSize: number; titleFont: number; circleIcon?: boolean };
   color: { title: string; heading: string; label: string; text: string; photoBorder: string; headingBg?: string; headingText?: string };
   /** Section heading drawn as a filled box (e.g. orange bar with white text) */
@@ -502,7 +506,7 @@ export const ART_LAYOUTS: Record<string, ArtLayout> = {
     bg: "/templates/royal-gold-maroon.bg.webp",
     left: 13.8, labelW: 31.0, maxY: 0.88, rowFont: 2.15, pitch: 3.4, headFont: 2.7, headY: 23.3, headGap: 3.8, secGap: 5.3,
     photo: { left: 67.0, top: 16.7, w: 20.2, h: 25.0 },
-    header: { y: 15.1, stacked: true, iconY: 10, mantraY: 19.2, iconSize: 0, titleFont: 3.0 },
+    header: { y: 15.1, stacked: true, iconY: 8.4, mantraY: 19.2, iconSize: 6.6, titleFont: 3.0 },
     color: { title: "#f9c58a", heading: "#f3be5f", label: "#f5cc78", text: "#f2b9a0", photoBorder: "#e8a53c" },
     labelBold: true,
     page2: { x: 26, top: 30, bottom: 32 },
@@ -512,7 +516,7 @@ export const ART_LAYOUTS: Record<string, ArtLayout> = {
     bg: "/templates/rose-floral.bg.webp",
     left: 12.8, labelW: 31.8, maxY: 0.9, rowFont: 2.2, pitch: 3.85, headFont: 2.8, headY: 19.1, headGap: 4.3, secGap: 6.3,
     photo: { left: 66.8, top: 12.0, w: 19.8, h: 24.7 },
-    header: { y: 10.0, stacked: true, iconY: 7, mantraY: 14.6, iconSize: 0, titleFont: 3.0 },
+    header: { y: 10.0, stacked: true, iconY: 5.6, mantraY: 14.6, iconSize: 6.6, titleFont: 3.0 },
     color: { title: "#a4823a", heading: "#a4823a", label: "#1a1a1a", text: "#3a3a3a", photoBorder: "#c3a24f" },
     labelBold: true,
     page2: { x: 24, top: 36, bottom: 36 },

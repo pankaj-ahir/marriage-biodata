@@ -80,8 +80,26 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
   ]);
   const has = (rows: Row[]) => rows.filter(([, v]) => v && String(v).trim());
 
+  // The main profile photo is printed on page 2 of the PDF, so page 1 has no photo frame
+  // and the text may use the width the photo used to take.
+  const photoOnPage2 = profilePhotos.length > 0;
+  const baseColW = L.bodyW ?? L.photo.left - L.left - 2; // % width left for text beside the photo
+  // Full width: from the left margin to the mirrored right margin (or the template's own right edge)
+  const fullW = (L.right ?? 100 - L.left) - L.left;
+  const colW = photoOnPage2 && !L.photo.round ? Math.max(baseColW, fullW) : baseColW;
+
+  // One label column for the whole page, sized to the longest label (so "Alternate Mobile Number" never runs
+  // into its value and every value lines up under every heading); limited to ~46% of the text width.
+  const charW = L.rowFont * (L.labelBold ? 0.6 : 0.55);
+  const longestLabel = Math.max(
+    0,
+    ...[...has(personal), ...has(family), ...has(contact)].map(([label]) => String(label).length)
+  );
+  const labelCol = Math.min(Math.max(L.labelW, longestLabel * charW), colW * 0.46);
+
   const title = data.biodataTitle?.trim() || L.defaults.title;
   const mantra = data.mantra?.trim() || L.defaults.mantra;
+
 
   // If the user filled a lot of fields, shrink the text block so it never runs off the page.
   // Card height is derived from its width (fixed page ratio) so we never measure before the
@@ -96,25 +114,39 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
       const cardH = w * PAGE_RATIO;
       const topPx = (cardH * L.headY) / 100 - ((2 * L.headGap - L.pitch) / 2) * (w / 100);
       const avail = cardH * L.maxY - topPx;
-      const need = body.scrollHeight; // layout height (unaffected by transform)
-      const next = need > avail && need > 0 && avail > 0 ? Math.max(0.55, avail / need) : 1;
-      setScale((prev) => (Math.abs(prev - next) < 0.005 ? prev : next));
+      if (avail <= 0) return;
+
+      // Shrinking a block also shrinks its width (transform), which left the right side of the page empty.
+      // So the layout box is made wider by 1/scale: after scaling it spans exactly the full text width,
+      // and fewer lines are needed. A few passes converge on the largest scale that fits.
+      const heightAt = (sc: number) => {
+        body.style.width = `${colW / sc}%`;
+        return body.scrollHeight * sc; // rendered height
+      };
+      let s = 1;
+      if (heightAt(1) > avail) {
+        let lo = 0.4; // smallest allowed
+        let hi = 1;
+        for (let i = 0; i < 9; i++) {
+          const mid = (lo + hi) / 2;
+          if (heightAt(mid) <= avail) lo = mid;
+          else hi = mid;
+        }
+        s = lo;
+      }
+      body.style.width = `${colW / s}%`;
+      setScale((prev) => (Math.abs(prev - s) < 0.004 ? prev : s));
     };
     recalc();
     const card = cardRef.current;
+    const body = bodyRef.current;
     const ro = typeof ResizeObserver !== "undefined" && card ? new ResizeObserver(recalc) : null;
     if (ro && card) ro.observe(card);
+    if (ro && body) ro.observe(body); // text re-wraps when the webfont finishes loading
+    void document.fonts?.ready.then(recalc);
     return () => ro?.disconnect();
-  }, [data, L.headY, L.headGap, L.pitch, L.maxY]);
-
-  // The main profile photo is printed on page 2 of the PDF, so page 1 has no photo frame
-  // and the text may use the width the photo used to take.
-  const photoOnPage2 = profilePhotos.length > 0;
-  const baseColW = L.bodyW ?? L.photo.left - L.left - 2; // % width left for text beside the photo
-  const colW =
-    photoOnPage2 && !L.photo.round
-      ? Math.max(baseColW, L.photo.left + L.photo.w - L.left)
-      : baseColW;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, L.headY, L.headGap, L.pitch, L.maxY, colW]);
 
   const section = (heading: string, rows: Row[], first: boolean): ReactNode => {
     const filled = has(rows);
@@ -153,42 +185,23 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
             heading
           )}
         </div>
-        {filled.map(([label, value]) => {
-          const text = String(value);
-          // Long text (About Me, Address ...): label on its own line, paragraph uses the full text width
-          const isLong = text.length > 38 || text.includes("\n");
-          return isLong ? (
-            <div
-              key={label}
-              style={{
-                fontSize: `${L.rowFont}cqw`,
-                lineHeight: `${L.pitch}cqw`,
-                color: c.text,
-              }}
-            >
-              <div style={{ color: c.label, fontWeight: L.labelBold ? 700 : undefined }}>
-                {label}
-                {L.colon === false ? "" : " :"}
-              </div>
-              <div style={{ overflowWrap: "anywhere", whiteSpace: "pre-line", textAlign: "justify" }}>{text}</div>
-            </div>
-          ) : (
-            <div
-              key={label}
-              style={{
-                display: "grid",
-                gridTemplateColumns: `${L.labelW}cqw 1.5cqw minmax(0,1fr)`,
-                fontSize: `${L.rowFont}cqw`,
-                lineHeight: `${L.pitch}cqw`,
-                color: c.text,
-              }}
-            >
-              <span style={{ color: c.label, whiteSpace: "nowrap", fontWeight: L.labelBold ? 700 : undefined }}>{label}</span>
-              <span>{L.colon === false ? "" : ":"}</span>
-              <span style={{ overflowWrap: "anywhere" }}>{value}</span>
-            </div>
-          );
-        })}
+        <div style={{ height: "0.14cqw", background: c.heading, opacity: 0.35, margin: `0 0 ${L.pitch * 0.18}cqw` }} />
+        {filled.map(([label, value]) => (
+          <div
+            key={label}
+            style={{
+              display: "grid",
+              gridTemplateColumns: `${labelCol}cqw 1.5cqw minmax(0,1fr)`,
+              fontSize: `${L.rowFont}cqw`,
+              lineHeight: `${L.pitch}cqw`,
+              color: c.text,
+            }}
+          >
+            <span style={{ color: c.label, overflowWrap: "anywhere", fontWeight: L.labelBold ? 700 : undefined }}>{label}</span>
+            <span>{L.colon === false ? "" : ":"}</span>
+            <span style={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{value}</span>
+          </div>
+        ))}
       </div>
     );
   };
@@ -321,7 +334,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
           style={{
             position: "absolute",
             left: `${L.left}%`,
-            width: `${colW}%`,
+            width: `${colW / scale}%`,
             top: `calc(${L.headY}% - ${(2 * L.headGap - L.pitch) / 2}cqw)`,
             transform: scale < 1 ? `scale(${scale})` : undefined,
             transformOrigin: "top left",

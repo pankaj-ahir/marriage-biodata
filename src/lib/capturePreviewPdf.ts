@@ -258,10 +258,34 @@ export async function captureElementToPdf(
           pdf.setFillColor(255, 255, 255);
           pdf.rect(boxX, boxY, boxW, slotH, "F");
         }
-        const imageFormat = img.src.startsWith("data:image/png") ? "PNG" : "JPEG";
-        pdf.addImage(img.src, imageFormat, x, y, drawW, drawH, undefined, "FAST");
+        // Re-encode through a canvas: jsPDF only understands JPEG/PNG, but uploads can be WebP/HEIC-decoded etc.
+        const maxSide = 2400;
+        const k = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round((img.naturalWidth || img.width) * k));
+        cv.height = Math.max(1, Math.round((img.naturalHeight || img.height) * k));
+        const cx = cv.getContext("2d")!;
+        cx.fillStyle = "#ffffff";
+        cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(img, 0, 0, cv.width, cv.height);
+        const photoData = cv.toDataURL("image/jpeg", 0.92);
+        const imageFormat = "JPEG";
+        // Slightly rounded corners: clip to a rounded rectangle; if clipping is unsupported draw the plain photo
+        const radius = Math.min(drawW, drawH) * 0.022;
+        try {
+          pdf.saveGraphicsState();
+          pdf.roundedRect(x, y, drawW, drawH, radius, radius, null);
+          pdf.clip();
+          pdf.discardPath();
+          pdf.addImage(photoData, imageFormat, x, y, drawW, drawH, undefined, "FAST");
+          pdf.restoreGraphicsState();
+        } catch (clipErr) {
+          console.error("Rounded photo failed, drawing plain photo", clipErr);
+          pdf.addImage(photoData, imageFormat, x, y, drawW, drawH, undefined, "FAST");
+        }
       } catch {
         // Skip an invalid secondary photo without failing the complete PDF.
+        console.error("Could not add photo page", pagePhotos[i]?.slice(0, 40));
       }
     }
   }
