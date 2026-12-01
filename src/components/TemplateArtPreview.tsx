@@ -11,6 +11,7 @@ import {
 } from "react";
 import { BiodataFormData } from "@/lib/types";
 import { resolveGodSrc, isGodVisible } from "@/lib/godImages";
+import { optionLabel } from "@/lib/fieldTranslations";
 import { rowLabel, sectionTitle } from "@/lib/i18n";
 import { getArtLayout } from "@/lib/templates";
 import { orderedRows } from "@/lib/orderedRows";
@@ -53,6 +54,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
   type Row = [string, string | undefined];
   const personal: Row[] = orderedRows(data, "personal", [
     { key: "fullName", label: rowLabel(data.language, "fullName", "Full Name"), value: data.fullName },
+    { key: "gender", label: rowLabel(data.language, "gender", "Gender"), value: data.gender ? optionLabel(data.language, data.gender) : "" },
     { key: "dob", label: rowLabel(data.language, "dob", "Date of Birth"), value: data.dob },
     { key: "height", label: rowLabel(data.language, "height", "Height"), value: data.height },
     { key: "nativePlace", label: rowLabel(data.language, "nativePlace", "Place of Birth"), value: data.nativePlace },
@@ -250,6 +252,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
       ref={setRefs}
       data-biodata-preview
       data-main-photo-page2={photoOnPage2 ? "1" : undefined}
+      data-photo-radius={data.photoRadius ?? 3}
       data-extra-photo-0={profilePhotos[0] || ""}
       data-extra-photo-1={profilePhotos[1] || ""}
       data-extra-photo-2={profilePhotos[2] || ""}

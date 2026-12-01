@@ -271,12 +271,15 @@ export async function captureElementToPdf(
         const photoData = cv.toDataURL("image/jpeg", 0.92);
         const imageFormat = "JPEG";
         // Slightly rounded corners: clip to a rounded rectangle; if clipping is unsupported draw the plain photo
-        const radius = Math.min(drawW, drawH) * 0.022;
+        const radiusPct = Number(element.getAttribute("data-photo-radius") ?? 3);
+        const radius = Math.min(drawW, drawH) * (Number.isFinite(radiusPct) ? radiusPct : 3) / 100;
         try {
           pdf.saveGraphicsState();
-          pdf.roundedRect(x, y, drawW, drawH, radius, radius, null);
-          pdf.clip();
-          pdf.discardPath();
+          if (radius > 0.05) {
+            pdf.roundedRect(x, y, drawW, drawH, radius, radius, null);
+            pdf.clip();
+            pdf.discardPath();
+          }
           pdf.addImage(photoData, imageFormat, x, y, drawW, drawH, undefined, "FAST");
           pdf.restoreGraphicsState();
         } catch (clipErr) {

@@ -10,6 +10,9 @@ import { translateKnown } from "@/lib/valueDictionary";
 import { transliterate, hasLatinWords } from "@/lib/transliterate";
 import { cn } from "@/lib/utils";
 import { savePhotos, loadPhotos, clearPhotos } from "@/lib/photoStore";
+import { MAIN_FIELDS, OPTIONAL_GROUPS, PRIVACY_SWITCHES, findDef, calcAge, type FieldDef } from "@/lib/formSchema";
+import { optionLabel, canonicalOption } from "@/lib/fieldTranslations";
+import { sanitizeValue, inputAttrs, validateValue, EMAIL_KEYS, DIGIT_KEYS } from "@/lib/inputRules";
 import { GOD_IMAGES, DEFAULT_GOD_SRC, resolveGodSrc, isGodVisible } from "@/lib/godImages";
 
 import { t, fieldLabel, fieldPlaceholder } from "@/lib/i18n";
@@ -24,65 +27,11 @@ const LANGS = [
 ] as const;
 
 
-/** Optional "Add more details" chips, one set per step */
-const PERSONAL_CHIPS = [
-  { key: "maritalStatus", label: "Marital Status" },
-  { key: "rashi", label: "Rashi" },
-  { key: "nakshatra", label: "Nakshatra" },
-  { key: "manglik", label: "Manglik" },
-  { key: "gotra", label: "Gotra" },
-  { key: "gana", label: "Gan" },
-  { key: "diet", label: "Diet" },
-  { key: "disability", label: "Disability" },
-  { key: "complexion", label: "Complexion" },
-  { key: "blood", label: "Blood Group" },
-  { key: "salary", label: "Salary" },
-  { key: "nativePlaceExtra", label: "Native Place" },
-  { key: "hobbies", label: "Hobbies & Interests" },
-  { key: "expectations", label: "Expectations" },
-] as const;
 
-const FAMILY_CHIPS = [
-  { key: "familyType", label: "Family Type" },
-  { key: "familyStatus", label: "Family Status" },
-  { key: "familyValues", label: "Family Values" },
-  { key: "grandfatherName", label: "Grandfather's Name" },
-  { key: "maternalUncle", label: "Maternal Uncle" },
-  { key: "familyIncome", label: "Family Income" },
-] as const;
-
-const CONTACT_CHIPS = [
-  { key: "alternatePhone", label: "Alternate Mobile Number" },
-  { key: "whatsapp", label: "WhatsApp Number" },
-  { key: "contactPerson", label: "Contact Person" },
-] as const;
-
-type ChipDef = { readonly key: string; readonly label: string };
-const CHIPS: Record<"personal" | "family" | "contact", readonly ChipDef[]> = {
-  personal: PERSONAL_CHIPS,
-  family: FAMILY_CHIPS,
-  contact: CONTACT_CHIPS,
-};
-const ALL_CHIPS: readonly ChipDef[] = [...PERSONAL_CHIPS, ...FAMILY_CHIPS, ...CONTACT_CHIPS];
 
 const fieldClass =
   "w-full min-h-[44px] max-w-full rounded-xl border border-[#e8e0d4] bg-white px-3 py-2.5 text-base text-[#1c1917] shadow-[0_1px_2px_rgba(28,25,23,0.04)] outline-none transition placeholder:text-[#78716c] focus:border-[#c4a35a] focus:shadow-[0_0_0_3px_rgba(196,163,90,0.18)] sm:min-h-[42px] sm:rounded-2xl sm:px-4 sm:py-3 sm:text-sm touch-manipulation appearance-none";
 
-
-/** Allowed characters per field. Letters = any script (Gujarati, Hindi ...), so names never break. */
-const DIGIT_KEYS = new Set(["phone", "whatsapp", "alternatePhone"]);
-const LETTER_KEYS = new Set([
-  "fullName", "fatherName", "motherName", "fatherOccupation", "motherOccupation", "occupation",
-  "religion", "caste", "gotra", "rashi", "nakshatra", "manglik", "gana", "diet", "complexion",
-  "maritalStatus", "disability", "nativePlace", "nativePlaceExtra",
-  "grandfatherName", "maternalUncle", "contactPerson",
-]);
-function sanitizeValue(key: string, v: string): string {
-  if (DIGIT_KEYS.has(key)) return v.replace(/[^0-9+\s-]/g, "").slice(0, 16);
-  if (key === "email") return v.replace(/\s/g, "").slice(0, 80);
-  if (LETTER_KEYS.has(key)) return v.replace(/[^\p{L}\p{M}\s.,'’&()\/-]/gu, "");
-  return v;
-}
 
 const SESSION_KEY = "fbm-biodata-session-v1";
 
@@ -136,37 +85,25 @@ function makeId() {
   return `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function defaultPersonalFields(): FormFieldRow[] {
-  return [
-    { id: makeId(), key: "fullName", label: "Full Name", value: "", include: true, required: true, section: "personal", placeholder: "Enter your full name" },
-    { id: makeId(), key: "dob", label: "Date of Birth", value: "", include: true, type: "date", section: "personal" },
-    { id: makeId(), key: "gender", label: "Gender", value: "", include: true, type: "select", options: ["Male", "Female"], section: "personal" },
-    { id: makeId(), key: "height", label: "Height", value: "", include: true, section: "personal", placeholder: "5'8\"" },
-    { id: makeId(), key: "nativePlace", label: "Place of Birth", value: "", include: true, section: "personal", placeholder: "e.g. Mumbai, Maharashtra" },
-    { id: makeId(), key: "religion", label: "Religion", value: "", include: true, section: "personal", placeholder: "e.g. Hindu / Muslim / Christian" },
-    { id: makeId(), key: "caste", label: "Caste", value: "", include: true, section: "personal", placeholder: "e.g. your community" },
-    { id: makeId(), key: "education", label: "Highest Qualification", value: "", include: true, section: "personal", placeholder: "e.g. B.Tech Computer Science" },
-    { id: makeId(), key: "occupation", label: "Profession", value: "", include: true, section: "personal", placeholder: "e.g. Software Engineer at TCS" },
-  ];
+function rowFromDef(d: FieldDef, section: FormFieldRow["section"]): FormFieldRow {
+  return {
+    id: makeId(),
+    key: d.key,
+    label: d.label,
+    value: "",
+    include: true,
+    required: d.required,
+    readOnly: d.readOnly,
+    type: d.type,
+    options: d.options,
+    placeholder: d.placeholder,
+    section,
+  };
 }
 
-function defaultFamilyFields(): FormFieldRow[] {
-  return [
-    { id: makeId(), key: "fatherName", label: "Father's Name", value: "", include: true, section: "family" },
-    { id: makeId(), key: "fatherOccupation", label: "Father's Occupation", value: "", include: true, section: "family" },
-    { id: makeId(), key: "motherName", label: "Mother's Name", value: "", include: true, section: "family" },
-    { id: makeId(), key: "motherOccupation", label: "Mother's Occupation", value: "", include: true, section: "family" },
-    { id: makeId(), key: "siblings", label: "Siblings (Brothers/Sisters)", value: "", include: true, section: "family", placeholder: "e.g. 1 Brother, 1 Sister" },
-  ];
-}
-
-function defaultContactFields(): FormFieldRow[] {
-  return [
-    { id: makeId(), key: "phone", label: "Mobile No.", value: "", include: true, section: "contact", placeholder: "10-digit mobile" },
-    { id: makeId(), key: "email", label: "Email ID", value: "", include: true, section: "contact", placeholder: "name@email.com" },
-    { id: makeId(), key: "address", label: "Present Address", value: "", include: true, type: "textarea", section: "contact", placeholder: "House, area, city, state, PIN" },
-  ];
-}
+const defaultPersonalFields = (): FormFieldRow[] => MAIN_FIELDS.personal.map((d) => rowFromDef(d, "personal"));
+const defaultFamilyFields = (): FormFieldRow[] => MAIN_FIELDS.family.map((d) => rowFromDef(d, "family"));
+const defaultContactFields = (): FormFieldRow[] => MAIN_FIELDS.contact.map((d) => rowFromDef(d, "contact"));
 
 const initialData: BiodataFormData = {
   language: "en",
@@ -213,11 +150,9 @@ const ROW_DATA_KEYS = [
 
 /** Fields that should never be auto-translated */
 const SKIP_TRANSLATE_KEYS = new Set([
-  "dob",
-  "gender",
-  "height",
-  "phone",
-  "email",
+  "dob", "gender", "height", "phone", "email", "age", "pinCode", "bloodGroup", "weight",
+  "whatsapp", "alternatePhone", "contactPersonMobile", "additionalEmail", "contactPersonEmail",
+  "brothers", "marriedBrothers", "sisters", "marriedSisters", "birthTime",
 ]);
 
 /** Field row: label + Include + input + up/down — aligned like original */
@@ -327,23 +262,16 @@ function FieldRow({
             <select
               aria-label={field.label}
               className={cn(fieldClass, "pr-8")}
-              value={field.value}
+              value={canonicalOption(field.value)}
               data-field-key={field.key}
               onChange={(e) => onChange(field.id, { value: e.target.value })}
             >
               <option value="">{selectText}</option>
-              {field.key === "gender" ? (
-                <>
-                  <option value="male">{(field.options && field.options[0]) || "Male"}</option>
-                  <option value="female">{(field.options && field.options[1]) || "Female"}</option>
-                </>
-              ) : (
-                (field.options || []).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))
-              )}
+              {(field.options || []).map((o) => (
+                <option key={o} value={o}>
+                  {optionLabel(language, o)}
+                </option>
+              ))}
             </select>
           ) : field.type === "textarea" ? (
             <textarea
@@ -358,13 +286,15 @@ function FieldRow({
           ) : (
             <input
               aria-label={field.label}
-              type={field.type === "date" ? "date" : field.key === "email" ? "email" : DIGIT_KEYS.has(field.key) ? "tel" : "text"}
-              inputMode={DIGIT_KEYS.has(field.key) ? "numeric" : field.key === "email" ? "email" : undefined}
-              maxLength={DIGIT_KEYS.has(field.key) ? 16 : undefined}
+              type={field.type === "date" ? "date" : EMAIL_KEYS.has(field.key) ? "email" : DIGIT_KEYS.has(field.key) ? "tel" : "text"}
+              {...inputAttrs(field.key)}
+              {...(field.type === "date" ? { min: "1940-01-01", max: new Date().toISOString().slice(0, 10) } : {})}
+              readOnly={field.readOnly}
               className={cn(
                 fieldClass,
                 field.type === "date" &&
-                  "min-h-[44px] [color-scheme:light] [-webkit-appearance:none] appearance-none"
+                  "min-h-[44px] [color-scheme:light] [-webkit-appearance:none] appearance-none",
+                field.readOnly && "bg-stone-100 text-stone-600"
               )}
               value={field.value}
               data-field-key={field.key}
@@ -434,6 +364,16 @@ export default function BiodataForm() {
   const [error, setError] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [photosReady, setPhotosReady] = useState(false);
+  // Age is calculated from the date of birth
+  useEffect(() => {
+    const dob = personalFields.find((f) => f.key === "dob")?.value || "";
+    const age = calcAge(dob);
+    const row = personalFields.find((f) => f.key === "age");
+    if (row && row.value !== age) {
+      setPersonalFields((prev) => prev.map((f) => (f.key === "age" ? { ...f, value: age } : f)));
+    }
+  }, [personalFields]);
+
   const fileRef = useRef<HTMLInputElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -476,7 +416,20 @@ export default function BiodataForm() {
       if (typeof s.step === "number") setStep(s.step);
       // Removing a field only lasts for the current visit: after a reload every default field is back
       const withDefaults = (saved: FormFieldRow[] | undefined, defaults: FormFieldRow[]) => {
-        const list = saved?.length ? [...saved] : [];
+        // Rows saved by an older version get the current type / options / required flag of their field
+        const list = (saved?.length ? [...saved] : []).map((r) => {
+          const def = findDef(r.key);
+          if (!def) return r;
+          const isSelect = def.type === "select";
+          return {
+            ...r,
+            type: def.type ?? r.type,
+            options: def.options ?? r.options,
+            required: def.required ?? r.required,
+            readOnly: def.readOnly,
+            value: isSelect ? canonicalOption(r.value) : r.value,
+          };
+        });
         const have = new Set(list.map((f) => f.key));
         for (const d of defaults) if (!have.has(d.key)) list.push(d);
         return list;
@@ -600,12 +553,7 @@ export default function BiodataForm() {
       return {
         ...f,
         label,
-        placeholder: f.key === "dob" || f.key === "gender" ? f.placeholder : ph,
-        // Display labels in language; values stay male/female via FieldRow
-        options:
-          f.key === "gender"
-            ? [t(language, "male"), t(language, "female")]
-            : f.options,
+        placeholder: f.type === "date" || f.type === "select" ? f.placeholder : ph,
       };
     });
   }, []);
@@ -792,7 +740,7 @@ export default function BiodataForm() {
     if (row && row.key in initialData) {
       const k = row.key as keyof BiodataFormData;
       if (k === "gender") {
-        update("gender", (row.value === "male" || row.value === "female" ? row.value : "") as BiodataFormData["gender"]);
+        update("gender", canonicalOption(row.value));
       } else if (typeof (initialData as unknown as Record<string, unknown>)[k] === "string") {
         update(k, row.value as never);
       }
@@ -815,16 +763,24 @@ export default function BiodataForm() {
     );
   };
 
-  const addField = (section: FormFieldRow["section"], preset?: { key: string; label: string }) => {
+  const addField = (section: FormFieldRow["section"], preset?: FieldDef) => {
     const list = getFields(section);
     if (preset && list.some((f) => f.key === preset.key)) {
       return; // already added
     }
-    const key = preset?.key || `custom-${Date.now()}`;
+    if (preset) {
+      const base = rowFromDef(preset, section);
+      const translated = fieldLabel(lang, preset.key);
+      setFieldsForStep(section, [
+        ...list,
+        { ...base, label: translated !== preset.key ? translated : preset.label, placeholder: lang === "en" ? preset.placeholder : fieldPlaceholder(lang, preset.key) },
+      ]);
+      return;
+    }
     const row: FormFieldRow = {
       id: makeId(),
-      key,
-      label: preset ? (fieldLabel(lang, preset.key) !== preset.key ? fieldLabel(lang, preset.key) : preset.label) : t(lang, "newField"),
+      key: `custom-${Date.now()}`,
+      label: t(lang, "newField"),
       value: "",
       include: true,
       section,
@@ -833,19 +789,23 @@ export default function BiodataForm() {
     setFieldsForStep(section, [...list, row]);
   };
 
-  /** Restore a default field (e.g. Religion, Caste) that the user removed earlier. */
-  const restoreDefault = (section: FormFieldRow["section"], key: string) => {
-    const defaults =
-      section === "personal" ? defaultPersonalFields() : section === "family" ? defaultFamilyFields() : defaultContactFields();
-    const base = defaults.find((f) => f.key === key);
-    if (!base) return;
-    if (getFields(section).some((f) => f.key === key)) return;
-    const [row] = applyLangToFields([base], lang);
+  /** Bring back a main field the user removed earlier. */
+  const restoreDefault = (section: FormFieldRow["section"], def: FieldDef) => {
+    if (getFields(section).some((f) => f.key === def.key)) return;
+    const [row] = applyLangToFields([rowFromDef(def, section)], lang);
     setFieldsForStep(section, [...getFields(section), row]);
   };
 
-  const addChip = (section: FormFieldRow["section"], chip: ChipDef) => {
-    addField(section, { key: chip.key, label: chip.label });
+  /** Privacy switch: show / hide a group of rows in the biodata (same as their Include checkbox). */
+  const privacyChecked = (section: FormFieldRow["section"], keys: string[]) => {
+    const rows = getFields(section).filter((f) => keys.includes(f.key));
+    return rows.length > 0 && rows.every((f) => f.include);
+  };
+  const setPrivacy = (section: FormFieldRow["section"], keys: string[], on: boolean) => {
+    setFieldsForStep(
+      section,
+      getFields(section).map((f) => (keys.includes(f.key) ? { ...f, include: on } : f))
+    );
   };
 
   const buildDataFromFields = useCallback((): BiodataFormData => {
@@ -858,6 +818,8 @@ export default function BiodataForm() {
 
     for (const f of all) {
       if (!f.include) continue;
+      // Dropdown values are stored in English; the biodata shows them in the selected language
+      const shown = f.type === "select" ? optionLabel(data.language, canonicalOption(f.value)) : f.value;
       const known =
         f.key in initialData &&
         !f.key.startsWith("custom-") &&
@@ -867,18 +829,18 @@ export default function BiodataForm() {
       fieldOrder[f.section]!.push(isCustom ? `custom:${f.id}` : f.key);
 
       if (f.key === "rashi" || f.key === "nakshatra" || f.key === "gotra") {
-        (next as unknown as Record<string, unknown>)[f.key] = f.value;
+        (next as unknown as Record<string, unknown>)[f.key] = shown;
       } else if (f.key === "manglik") {
         next.manglik = (f.value as BiodataFormData["manglik"]) || "";
       } else if (known) {
         const k = f.key as keyof BiodataFormData;
         if (k === "gender") {
-          next.gender = f.value === "male" || f.value === "female" ? f.value : "";
+          next.gender = canonicalOption(f.value);
         } else if (typeof next[k] === "string" || next[k] === undefined) {
-          (next as unknown as Record<string, unknown>)[k] = f.value;
+          (next as unknown as Record<string, unknown>)[k] = shown;
         }
-      } else if (f.label.trim() && f.value.trim()) {
-        customs.push({ id: f.id, label: f.label, value: f.value, include: true, section: f.section });
+      } else if (f.label.trim() && shown.trim()) {
+        customs.push({ id: f.id, label: f.label, value: shown, include: true, section: f.section });
       }
     }
     next.customFields = customs;
@@ -895,7 +857,7 @@ export default function BiodataForm() {
       step === 0 ? personalFields : step === 1 ? familyFields : contactFields;
 
     const missing = sectionFields.filter(
-      (f) => f.include && !(f.value || "").trim()
+      (f) => f.include && (f.required || findDef(f.key)?.required) && !(f.value || "").trim()
     );
 
     if (missing.length > 0) {
@@ -919,18 +881,15 @@ export default function BiodataForm() {
       return;
     }
 
-    // Format checks
-    const phoneRow = sectionFields.find((f) => f.key === "phone" && f.include);
-    if (phoneRow && phoneRow.value.replace(/\D/g, "").length < 10) {
-      setError("Mobile number must have at least 10 digits.");
-      document.querySelector<HTMLInputElement>('[data-field-key="phone"]')?.focus();
-      return;
-    }
-    const emailRow = sectionFields.find((f) => f.key === "email" && f.include);
-    if (emailRow && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailRow.value.trim())) {
-      setError("Please enter a valid email address.");
-      document.querySelector<HTMLInputElement>('[data-field-key="email"]')?.focus();
-      return;
+    // Format checks (phone length, email, PIN, date of birth)
+    for (const f of sectionFields) {
+      if (!f.include) continue;
+      const err = validateValue(f.key, f.value, f.label);
+      if (err) {
+        setError(err);
+        document.querySelector<HTMLInputElement>(`[data-field-key="${f.key}"]`)?.focus();
+        return;
+      }
     }
 
     // Sync full name into data
@@ -1002,13 +961,8 @@ export default function BiodataForm() {
   const currentFields = getFields(currentSection);
 
   const usedChipKeys = new Set(currentFields.map((f) => f.key));
-  const chipText = (c: ChipDef) => (fieldLabel(lang, c.key) !== c.key ? fieldLabel(lang, c.key) : c.label);
-  const removedDefaults = (() => {
-    const defaults =
-      currentSection === "personal" ? defaultPersonalFields() : currentSection === "family" ? defaultFamilyFields() : defaultContactFields();
-    const have = new Set(currentFields.map((f) => f.key));
-    return defaults.filter((d) => !have.has(d.key));
-  })();
+  const labelOf = (d: FieldDef) => (fieldLabel(lang, d.key) !== d.key ? fieldLabel(lang, d.key) : d.label);
+  const removedDefaults = MAIN_FIELDS[currentSection].filter((d) => !usedChipKeys.has(d.key));
 
   const previewData = useMemo(() => {
     if (!showPreview) return data;
@@ -1121,6 +1075,26 @@ export default function BiodataForm() {
                         </button>
                       )}
                       <p className="mt-1 text-xs text-stone-500">{(data.photoDataUrls || (data.photoDataUrl ? [data.photoDataUrl] : [])).length < 3 ? "Add up to 3 photos. " : "3 photos added. "} The first/Primary photo is used in the main photo position.</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Photo corners">
+                        <span className="mr-1 text-xs font-semibold text-stone-600">Corners:</span>
+                        {([["Square", 0], ["Rounded", 3], ["Extra round", 8]] as const).map(([label, r]) => (
+                          <button
+                            key={label}
+                            type="button"
+                            role="radio"
+                            aria-checked={(data.photoRadius ?? 3) === r}
+                            onClick={() => update("photoRadius", r)}
+                            className={cn(
+                              "rounded-full border px-3 py-1 text-xs font-semibold transition",
+                              (data.photoRadius ?? 3) === r
+                                ? "border-[#7a5c14] bg-[#7a5c14] text-white"
+                                : "border-[#c4a35a] bg-white text-[#7a5c14] hover:bg-[#faf6eb]"
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="min-w-[180px] flex-1 rounded-lg border border-[#e7e5e4] bg-white/80 p-3 text-xs text-stone-600">
                       <p className="mb-1 font-semibold text-stone-700">{t(lang, "photoTips")}</p>
@@ -1221,11 +1195,7 @@ export default function BiodataForm() {
                       onChange={(id, patch) => onFieldChange(currentSection, id, patch)}
                       onMove={(id, dir) => onFieldMove(currentSection, id, dir)}
                       onRemove={
-                        f.key.startsWith("custom-") ||
-                        ALL_CHIPS.some((c) => c.key === f.key) ||
-                        !["fullName", "phone"].includes(f.key)
-                          ? (id) => onFieldRemove(currentSection, id)
-                          : undefined
+                        f.required || findDef(f.key)?.required ? undefined : (id) => onFieldRemove(currentSection, id)
                       }
                       isFirst={idx === 0}
                       isLast={idx === currentFields.length - 1}
@@ -1240,42 +1210,72 @@ export default function BiodataForm() {
                 ))}
               </div>
 
-              {/* Removed default fields can always be brought back; optional chips only on personal step */}
-              {(removedDefaults.length > 0 || CHIPS[currentSection].length > 0) && (
-                <div className="mt-5 rounded-xl border border-[#e7e5e4] bg-[#faf6eb]/30 p-4">
-                  <p className="mb-3 text-sm font-medium text-stone-600">
-                    {t(lang, "addMore")}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
+              {/* Add more details (optional): removed main fields + grouped extras */}
+              <div className="mt-5 rounded-xl border border-[#e7e5e4] bg-[#faf6eb]/30 p-4">
+                <p className="mb-3 text-sm font-medium text-stone-600">{t(lang, "addMore")}</p>
+                {removedDefaults.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-2">
                     {removedDefaults.map((d) => (
                       <button
                         key={`restore-${d.key}`}
                         type="button"
-                        onClick={() => restoreDefault(currentSection, d.key)}
+                        onClick={() => restoreDefault(currentSection, d)}
                         className="rounded-full border border-[#c4a35a] bg-white px-3 py-1.5 text-xs font-semibold text-[#7a5c14] transition hover:bg-[#faf6eb]"
                       >
-                        + {fieldLabel(lang, d.key) !== d.key ? fieldLabel(lang, d.key) : d.label}
+                        + {labelOf(d)}
                       </button>
                     ))}
-                    {CHIPS[currentSection].filter((chip) => !removedDefaults.some((d) => d.key === chip.key)).map((chip) => {
-                        const added = usedChipKeys.has(chip.key);
-                        return (
-                          <button
-                            key={chip.key}
-                            type="button"
-                            disabled={added}
-                            onClick={() => addChip(currentSection, chip)}
-                            className={cn(
-                              "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-                              added
-                                ? "border-stone-200 bg-stone-100 text-stone-400"
-                                : "border-[#c4a35a] bg-white text-[#7a5c14] hover:bg-[#faf6eb]"
-                            )}
-                          >
-                            + {chipText(chip)}
-                          </button>
-                        );
-                      })}
+                  </div>
+                )}
+                <div className="space-y-3">
+                  {OPTIONAL_GROUPS[currentSection].map((g) => (
+                    <div key={g.id}>
+                      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                        {fieldLabel(lang, `group_${g.id}`) !== `group_${g.id}` ? fieldLabel(lang, `group_${g.id}`) : g.id}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {g.fields.map((d) => {
+                          const added = usedChipKeys.has(d.key);
+                          return (
+                            <button
+                              key={d.key}
+                              type="button"
+                              disabled={added}
+                              onClick={() => addField(currentSection, d)}
+                              className={cn(
+                                "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                                added
+                                  ? "border-stone-200 bg-stone-100 text-stone-400"
+                                  : "border-[#c4a35a] bg-white text-[#7a5c14] hover:bg-[#faf6eb]"
+                              )}
+                            >
+                              + {labelOf(d)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {currentSection === "contact" && (
+                <div className="mt-4 rounded-xl border border-[#e7e5e4] bg-white p-4">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                    {fieldLabel(lang, "group_privacy")}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {PRIVACY_SWITCHES.map((sw) => (
+                      <label key={sw.id} className="flex cursor-pointer items-center gap-2 text-sm text-stone-700 touch-manipulation">
+                        <input
+                          type="checkbox"
+                          checked={privacyChecked("contact", sw.keys)}
+                          onChange={(e) => setPrivacy("contact", sw.keys, e.target.checked)}
+                          className="h-5 w-5 rounded border-[#c4a35a] accent-[#7a5c14]"
+                        />
+                        <span>{fieldLabel(lang, `group_${sw.titleKey}`)}</span>
+                      </label>
+                    ))}
                   </div>
                 </div>
               )}

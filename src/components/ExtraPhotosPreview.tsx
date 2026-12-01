@@ -50,7 +50,8 @@ export default function ExtraPhotosPreview({ data }: { data: BiodataFormData }) 
                   alt={`Photo ${pageIdx * 2 + i + 1}`}
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className="max-h-full max-w-full select-none rounded-[2.2%] object-contain"
+                  className="max-h-full max-w-full select-none object-contain"
+                  style={{ borderRadius: `${data.photoRadius ?? 3}%` }}
                 />
               </div>
             ))}

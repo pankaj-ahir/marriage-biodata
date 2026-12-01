@@ -136,6 +136,7 @@ const RedGoldTemplatePreview = forwardRef<HTMLDivElement, Props>(function RedGol
       ref={setRefs}
       data-biodata-preview
       data-main-photo-page2={photos[0] ? "1" : undefined}
+      data-photo-radius={data.photoRadius ?? 3}
       data-extra-photo-0={photos[0] || ""}
       data-extra-photo-1={photos[1] || ""}
       data-extra-photo-2={photos[2] || ""}

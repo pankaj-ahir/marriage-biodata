@@ -31,6 +31,8 @@ export interface FormFieldRow {
   options?: string[];
   placeholder?: string;
   required?: boolean;
+  /** computed field (e.g. age) — not editable */
+  readOnly?: boolean;
   section: "personal" | "family" | "contact";
   /** Original (Roman) text typed by the user, kept so a language switch converts from the source, not from a previous conversion */
   latin?: string;
@@ -42,7 +44,8 @@ export interface BiodataFormData {
   language: Language;
   fullName: string;
   dob: string;
-  gender: "male" | "female" | "";
+  /** Canonical English option text, e.g. "Male", "Transgender Female" (translated when shown) */
+  gender: string;
   height: string;
   religion: Religion;
   caste: string;
@@ -70,6 +73,8 @@ export interface BiodataFormData {
   photoDataUrl?: string;
   /** Up to 3 profile photos; first photo is the primary photo */
   photoDataUrls?: string[];
+  /** Corner radius of the photos on the photo pages, % of the shorter side (0 = square). Default 3. */
+  photoRadius?: number;
   godImage?: string; // image path (/gods/*.svg) or data URL (legacy: emoji)
   /** false = hide the god symbol in preview and PDF (default: shown) */
   showGodImage?: boolean;
