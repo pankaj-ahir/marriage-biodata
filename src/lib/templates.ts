@@ -226,6 +226,13 @@ function layoutFromRow(r: GeneratedRow): ArtLayout {
     bg: `/templates/art/${id}.webp`,
     left,
     right,
+    // photo pages + continuation pages stay inside the artwork's free area
+    page2: {
+      x: Math.round(Math.max(x0, 100 - x1) * 2.1 + 2),
+      top: Math.round(y0 * 2.97 + 2),
+      bottom: Math.round((100 - y1) * 2.97 + 2),
+    },
+    contTop: y0 + 1.2,
     labelW: clamp((photoLeft - left - 2) * 0.4, 16, 29),
     rowFont,
     maxY: (y1 - 0.6) / 100,
@@ -393,6 +400,8 @@ export type ArtLayout = {
   bodyW?: number;
   /** margins (mm) used for the extra-photo page 2: left/right, top, bottom */
   page2?: { x: number; top: number; bottom: number };
+  /** where text starts on continuation pages (% of page height) */
+  contTop?: number;
   defaults: { title: string; mantra: string };
 };
 

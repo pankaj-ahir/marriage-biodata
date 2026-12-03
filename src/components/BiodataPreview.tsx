@@ -3,6 +3,7 @@
 import { forwardRef } from "react";
 import { BiodataFormData } from "@/lib/types";
 import { resolveGodSrc, isGodVisible } from "@/lib/godImages";
+import { optionLabel } from "@/lib/fieldTranslations";
 import { rowLabel, sectionTitle } from "@/lib/i18n";
 import { getTemplate, getArtLayout } from "@/lib/templates";
 import TemplateArtPreview from "./TemplateArtPreview";
@@ -143,7 +144,7 @@ const BiodataPreview = forwardRef<HTMLDivElement, Props>(function BiodataPreview
               <SectionBar icon="👤" title={sectionTitle(data.language, "personalDetails", "PERSONAL DETAILS")} />
               <Line label={rowLabel(data.language, "fullName", "Name")} value={data.fullName} />
               <Line label={rowLabel(data.language, "dob", "Date of Birth")} value={data.dob} />
-              <Line label={rowLabel(data.language, "gender", "Gender")} value={data.gender} />
+              <Line label={rowLabel(data.language, "gender", "Gender")} value={data.gender ? optionLabel(data.language, data.gender) : ""} />
               <Line label={rowLabel(data.language, "nativePlace", "Place of Birth")} value={data.nativePlace} />
               <Line label={rowLabel(data.language, "height", "Height")} value={data.height} />
               <Line label={rowLabel(data.language, "religion", "Religion")} value={data.religion} />

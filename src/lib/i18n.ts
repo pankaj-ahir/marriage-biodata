@@ -1,3 +1,4 @@
+import { FIELD_LABELS, GROUP_TITLES, pick } from "./fieldTranslations";
 import type { Language } from "./types";
 
 type Dict = Record<string, string>;
@@ -604,6 +605,20 @@ const bn: Dict = {
 };
 
 const TABLES: Record<Language, Dict> = { en, gu, hi, mr, te, bn };
+
+// Labels of the extended form schema (see fieldTranslations.ts)
+for (const [key, row] of Object.entries(FIELD_LABELS)) {
+  for (const lang of Object.keys(TABLES) as Language[]) {
+    const v = pick(row, lang);
+    if (v) TABLES[lang][key] = v;
+  }
+}
+for (const [id, row] of Object.entries(GROUP_TITLES)) {
+  for (const lang of Object.keys(TABLES) as Language[]) {
+    const v = pick(row, lang);
+    if (v) TABLES[lang][`group_${id}`] = v;
+  }
+}
 
 export function t(lang: Language, key: string): string {
   return TABLES[lang]?.[key] ?? TABLES.en[key] ?? key;
