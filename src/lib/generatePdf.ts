@@ -684,7 +684,7 @@ export async function generateBiodataPdf(data: PdfBiodataInput): Promise<void> {
   const ctx = canvas.getContext("2d")!;
   ctx.scale(SCALE, SCALE);
 
-  const tid = data.templateId || "elegant-profile";
+  const tid = data.templateId || "pearl-white";
   const classic = CLASSIC[tid];
 
   if (classic) {

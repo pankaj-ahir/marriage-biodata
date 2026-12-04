@@ -162,16 +162,6 @@ const HAND_TEMPLATES: Template[] = [
     borderColor: "#c3a24f",
     previewClass: "bg-[#fdf1e6] border-[#c3a24f]",
   },
-  {
-    id: "elegant-profile",
-    category: "simple",
-    name: "Elegant Profile",
-    description: "Soft cream two-column personal profile with photo",
-    accent: "#3f3a34",
-    headerBg: "#faf8f5",
-    borderColor: "#d6cfc4",
-    previewClass: "bg-[#faf8f5] border-[#d6cfc4]",
-  },
 ];
 
 /* ------------------------------------------------------------------------------------------
@@ -232,7 +222,7 @@ function layoutFromRow(r: GeneratedRow): ArtLayout {
       top: Math.round(y0 * 2.97 + 2),
       bottom: Math.round((100 - y1) * 2.97 + 2),
     },
-    contTop: y0 + 1.2,
+    contTop: y0 + 4.5, // safe padding: text never touches the top border / flowers
     labelW: clamp((photoLeft - left - 2) * 0.4, 16, 29),
     rowFont,
     maxY: (y1 - 0.6) / 100,

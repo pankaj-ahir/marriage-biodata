@@ -110,16 +110,11 @@ export default function TemplateGallery({
                 ✓ Selected
               </span>
             )}
-            {isHandMade(t.id) &&
-              (t.id === "elegant-profile" ? (
-                <span className="absolute right-3 top-3 rounded-md bg-[#7a5c14] px-2.5 py-1 text-[11px] font-bold text-white shadow">
-                  Classic
-                </span>
-              ) : (
-                <span className="absolute right-3 top-3 rounded-md bg-[#1c1917]/90 px-2.5 py-1 text-[11px] font-bold text-[#e8d5a3] shadow">
-                  Premium
-                </span>
-              ))}
+            {isHandMade(t.id) && (
+              <span className="absolute right-3 top-3 rounded-md bg-[#1c1917]/90 px-2.5 py-1 text-[11px] font-bold text-[#e8d5a3] shadow">
+                Premium
+              </span>
+            )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent p-4 pt-12 opacity-0 transition group-hover:opacity-100">
               <span className="text-sm font-semibold text-white">
                 Select &amp; fill form →

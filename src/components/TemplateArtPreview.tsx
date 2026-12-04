@@ -124,7 +124,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
             hd.y,
             hd.stacked ? hd.mantraY ?? hd.y : hd.y,
             hd.stacked && hd.iconSize ? (hd.iconY ?? hd.y) - hd.iconSize / 2 / 1.414 : 100
-          ) - 2
+          ) + 1.5
         ));
   const top2 = (contTopPct / 100) * PAGE_H;
   const bottom = L.maxY * PAGE_H;
@@ -290,7 +290,6 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
               sec.title
             )}
           </div>
-          <div style={{ height: "0.14cqw", background: c.heading, opacity: 0.35, margin: `0 0 ${L.pitch * 0.18}cqw` }} />
         </div>
         {items.map((it, i) => {
           const [label, value] = sec.rows[it.ri];

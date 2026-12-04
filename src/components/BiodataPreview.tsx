@@ -64,8 +64,7 @@ const BiodataPreview = forwardRef<HTMLDivElement, Props>(function BiodataPreview
   ref
 ) {
   const template = getTemplate(data.templateId);
-  const isElegant =
-    template.id === "elegant-profile" || template.id === "pearl-white";
+  const isElegant = template.id === "pearl-white";
   const isTemple =
     template.id === "abstract-temple" ||
     template.id === "temple-saffron" ||
