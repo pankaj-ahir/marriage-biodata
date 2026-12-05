@@ -80,7 +80,7 @@ export default function TemplateSelector({
                     ✓
                   </span>
                 )}
-                {isHandMade(tpl.id) && tpl.id !== "elegant-profile" && (
+                {isHandMade(tpl.id) && (
                   <span className="absolute left-2.5 top-2.5 rounded-md bg-stone-900/80 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-200">
                     Premium
                   </span>

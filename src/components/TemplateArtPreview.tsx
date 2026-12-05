@@ -11,6 +11,7 @@ import {
 } from "react";
 import { BiodataFormData } from "@/lib/types";
 import { resolveGodSrc, isGodVisible } from "@/lib/godImages";
+import { optionLabel } from "@/lib/fieldTranslations";
 import { rowLabel, sectionTitle } from "@/lib/i18n";
 import { getArtLayout } from "@/lib/templates";
 import { orderedRows } from "@/lib/orderedRows";
@@ -23,11 +24,18 @@ import { orderedRows } from "@/lib/orderedRows";
  * mobile all render the same layout.
  */
 
-const PAGE_RATIO = 1414 / 1000; // template artwork height / width
+const PAGE_H = 141.4; // page height in cqw (page width = 100cqw)
 
 interface Props {
   data: BiodataFormData;
 }
+
+type Row = [string, string | undefined];
+/** one row (or the next part of a very long row) placed on a page */
+type Item = { ri: number; text?: string; cont?: boolean };
+/** the part of section `si` that sits on one page */
+type Slice = { si: number; items: Item[] };
+type Measured = { head: number; rows: number[] };
 
 const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateArtPreview(
   { data },
@@ -37,22 +45,21 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
   const c = L.color;
   const profilePhotos = (Array.isArray(data.photoDataUrls) ? data.photoDataUrls.filter(Boolean) : data.photoDataUrl ? [data.photoDataUrl] : []).slice(0, 3);
 
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(1);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   const setRefs = useCallback(
     (node: HTMLDivElement | null) => {
-      cardRef.current = node;
+      wrapRef.current = node;
       if (typeof ref === "function") ref(node);
       else if (ref) (ref as { current: HTMLDivElement | null }).current = node;
     },
     [ref]
   );
 
-  type Row = [string, string | undefined];
   const personal: Row[] = orderedRows(data, "personal", [
     { key: "fullName", label: rowLabel(data.language, "fullName", "Full Name"), value: data.fullName },
+    { key: "gender", label: rowLabel(data.language, "gender", "Gender"), value: data.gender ? optionLabel(data.language, data.gender) : "" },
     { key: "dob", label: rowLabel(data.language, "dob", "Date of Birth"), value: data.dob },
     { key: "height", label: rowLabel(data.language, "height", "Height"), value: data.height },
     { key: "nativePlace", label: rowLabel(data.language, "nativePlace", "Place of Birth"), value: data.nativePlace },
@@ -80,128 +87,230 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
   ]);
   const has = (rows: Row[]) => rows.filter(([, v]) => v && String(v).trim());
 
-  // The main profile photo is printed on page 2 of the PDF, so page 1 has no photo frame
-  // and the text may use the width the photo used to take.
-  const photoOnPage2 = profilePhotos.length > 0;
-  const baseColW = L.bodyW ?? L.photo.left - L.left - 2; // % width left for text beside the photo
-  // Full width: from the left margin to the mirrored right margin (or the template's own right edge)
-  const fullW = (L.right ?? 100 - L.left) - L.left;
-  const colW = photoOnPage2 && !L.photo.round ? Math.max(baseColW, fullW) : baseColW;
+  const sections = [
+    { title: sectionTitle(data.language, "personalDetails", "Personal Details"), rows: has(personal) },
+    { title: sectionTitle(data.language, "familyDetails", "Family Details"), rows: has(family) },
+    { title: sectionTitle(data.language, "contactDetails", "Contact Details"), rows: has(contact) },
+  ].filter((sec) => sec.rows.length);
 
-  // One label column for the whole page, sized to the longest label (so "Alternate Mobile Number" never runs
-  // into its value and every value lines up under every heading); limited to ~46% of the text width.
+  // The main profile photo is printed on its own page, so no page has a photo frame and the text
+  // uses the whole writing area. (Templates with a round photo ring in the artwork keep their narrower column.)
+  const photoOnPage2 = profilePhotos.length > 0;
+  const baseColW = L.bodyW ?? L.photo.left - L.left - 2;
+  const fullW = (L.right ?? 100 - L.left) - L.left;
+  const colW = L.photo.round ? baseColW : Math.max(baseColW, fullW);
+
+  // One label column for the whole biodata, sized to the longest label.
   const charW = L.rowFont * (L.labelBold ? 0.6 : 0.55);
-  const longestLabel = Math.max(
-    0,
-    ...[...has(personal), ...has(family), ...has(contact)].map(([label]) => String(label).length)
-  );
+  const longestLabel = Math.max(0, ...sections.flatMap((sec) => sec.rows.map(([label]) => String(label).length)));
   const labelCol = Math.min(Math.max(L.labelW, longestLabel * charW), colW * 0.46);
 
   const title = data.biodataTitle?.trim() || L.defaults.title;
   const mantra = data.mantra?.trim() || L.defaults.mantra;
 
+  // ---- geometry (cqw) -------------------------------------------------------------------------
+  const headLH = 2 * L.headGap - L.pitch;
+  const secMargin = L.secGap - L.pitch / 2 - headLH / 2;
+  const top1 = (L.headY / 100) * PAGE_H - headLH / 2;
+  // continuation pages start where the header started
+  const hd = L.header;
+  const contTopPct =
+    L.contTop ??
+    (hd.none
+      ? L.headY - 6
+      : Math.max(
+          4,
+          Math.min(
+            hd.y,
+            hd.stacked ? hd.mantraY ?? hd.y : hd.y,
+            hd.stacked && hd.iconSize ? (hd.iconY ?? hd.y) - hd.iconSize / 2 / 1.414 : 100
+          ) + 1.5
+        ));
+  const top2 = (contTopPct / 100) * PAGE_H;
+  const bottom = L.maxY * PAGE_H;
+  const avail1 = bottom - top1;
+  const avail2 = bottom - top2;
 
-  // If the user filled a lot of fields, shrink the text block so it never runs off the page.
-  // Card height is derived from its width (fixed page ratio) so we never measure before the
-  // background image has loaded (that made the text shrink to the minimum).
+  // ---- pagination: sections are never cut in the middle ---------------------------------------
+  const allOnOne: Slice[][] = [sections.map((sec, si) => ({ si, items: sec.rows.map((_, ri) => ({ ri })) }))];
+  const [pages, setPages] = useState<Slice[][]>(allOnOne);
+  const sig = JSON.stringify(sections) + `|${colW}|${labelCol}|${L.rowFont}|${L.pitch}|${avail1}|${avail2}`;
+
   useLayoutEffect(() => {
-    const recalc = () => {
-      const card = cardRef.current;
-      const body = bodyRef.current;
-      if (!card || !body) return;
-      const w = card.getBoundingClientRect().width;
+    let cancelled = false;
+    const measure = () => {
+      const root = measureRef.current;
+      if (!root || cancelled) return;
+      const w = root.getBoundingClientRect().width;
       if (!w) return;
-      const cardH = w * PAGE_RATIO;
-      const topPx = (cardH * L.headY) / 100 - ((2 * L.headGap - L.pitch) / 2) * (w / 100);
-      const avail = cardH * L.maxY - topPx;
-      if (avail <= 0) return;
+      const k = w / 100;
+      const secEls = Array.from(root.querySelectorAll<HTMLElement>("[data-sec]"));
+      if (secEls.length !== sections.length) return;
+      const m: Measured[] = secEls.map((el) => ({
+        head: (el.querySelector<HTMLElement>("[data-head]")?.getBoundingClientRect().height ?? 0) / k,
+        rows: Array.from(el.querySelectorAll<HTMLElement>("[data-row]")).map((r) => r.getBoundingClientRect().height / k),
+      }));
 
-      // Shrinking a block also shrinks its width (transform), which left the right side of the page empty.
-      // So the layout box is made wider by 1/scale: after scaling it spans exactly the full text width,
-      // and fewer lines are needed. A few passes converge on the largest scale that fits.
-      const heightAt = (sc: number) => {
-        body.style.width = `${colW / sc}%`;
-        return body.scrollHeight * sc; // rendered height
+      const out: Slice[][] = [[]];
+      let used = 0;
+      let cap = avail1;
+      const page = () => out[out.length - 1];
+      const newPage = () => {
+        out.push([]);
+        used = 0;
+        cap = avail2;
       };
-      let s = 1;
-      if (heightAt(1) > avail) {
-        let lo = 0.4; // smallest allowed
-        let hi = 1;
-        for (let i = 0; i < 9; i++) {
-          const mid = (lo + hi) / 2;
-          if (heightAt(mid) <= avail) lo = mid;
-          else hi = mid;
+      /** split text at a word boundary: the first `k` words and the rest */
+      const splitWords = (text: string, k: number): [string, string] => {
+        const tokens = text.split(/(\s+)/);
+        let words = 0;
+        let i = 0;
+        for (; i < tokens.length; i++) {
+          if (tokens[i] && !/^\s+$/.test(tokens[i])) {
+            words++;
+            if (words === k) break;
+          }
         }
-        s = lo;
-      }
-      body.style.width = `${colW / s}%`;
-      setScale((prev) => (Math.abs(prev - s) < 0.004 ? prev : s));
-    };
-    recalc();
-    const card = cardRef.current;
-    const body = bodyRef.current;
-    const ro = typeof ResizeObserver !== "undefined" && card ? new ResizeObserver(recalc) : null;
-    if (ro && card) ro.observe(card);
-    if (ro && body) ro.observe(body); // text re-wraps when the webfont finishes loading
-    void document.fonts?.ready.then(recalc);
-    return () => ro?.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, L.headY, L.headGap, L.pitch, L.maxY, colW]);
+        return [tokens.slice(0, i + 1).join("").trim(), tokens.slice(i + 1).join("").trim()];
+      };
+      const allItems = (si: number): Item[] => sections[si].rows.map((_, ri) => ({ ri }));
 
-  const section = (heading: string, rows: Row[], first: boolean): ReactNode => {
-    const filled = has(rows);
-    if (!filled.length) return null;
-    const headLH = 2 * L.headGap - L.pitch;
-    const sectionMargin = first ? 0 : L.secGap - L.pitch / 2 - headLH / 2;
+      m.forEach((sec, si) => {
+        const total = sec.head + sec.rows.reduce((a, b) => a + b, 0);
+        const gap = page().length ? secMargin : 0;
+        // 1. the whole section fits on this page
+        if (used + gap + total <= cap) {
+          page().push({ si, items: allItems(si) });
+          used += gap + total;
+          return;
+        }
+        // 2. it fits on a page of its own -> the whole section moves to the next page (never cut in the middle)
+        if (page().length && total <= avail2) {
+          newPage();
+          page().push({ si, items: allItems(si) });
+          used = total;
+          return;
+        }
+        // 3. longer than a page: fill pages row by row, very long rows are split by lines
+        if (page().length && cap - used < gap + sec.head + L.pitch * 3) newPage();
+        let slice: Slice = { si, items: [] };
+        used += page().length ? gap + sec.head : sec.head;
+        page().push(slice);
+        const startNewSlice = () => {
+          newPage();
+          slice = { si, items: [] };
+          page().push(slice);
+          used = sec.head; // heading is repeated on the next page
+        };
+        sections[si].rows.forEach(([, value], ri) => {
+          let text = String(value ?? "");
+          let h = sec.rows[ri];
+          let lines = Math.max(1, Math.round(h / L.pitch));
+          let cont = false;
+          let guard = 0;
+          while (guard++ < 200) {
+            if (used + h <= cap) {
+              slice.items.push(cont || text !== String(value ?? "") ? { ri, text, cont } : { ri });
+              used += h;
+              return;
+            }
+            const fresh = slice.items.length === 0;
+            const availLines = Math.floor((cap - used) / L.pitch);
+            if (lines >= 6 && availLines >= 4) {
+              // fill the rest of this page, keep one spare line for word-wrap differences
+              const take = availLines - 1;
+              const words = text.split(/\s+/).filter(Boolean).length;
+              const k = Math.max(1, Math.min(words - 1, Math.floor((words * take) / lines)));
+              const [first, rest] = splitWords(text, k);
+              slice.items.push({ ri, text: first, cont });
+              if (!rest) return;
+              text = rest;
+              lines = Math.max(1, lines - take);
+              h = lines * L.pitch;
+              cont = true;
+              startNewSlice();
+              continue;
+            }
+            if (fresh) {
+              // nothing better possible on an empty page
+              slice.items.push({ ri, text, cont });
+              used += h;
+              return;
+            }
+            startNewSlice();
+          }
+        });
+      });
+      const next = out.filter((p) => p.length);
+      setPages((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    measure();
+    const t = window.setTimeout(measure, 250); // after webfonts / layout settle
+    void document.fonts?.ready.then(measure);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+
+  const renderSection = (si: number, items: Item[], withMargin: boolean): ReactNode => {
+    const sec = sections[si];
+    if (!sec) return null;
     return (
-      <div key={heading} style={{ marginTop: `${sectionMargin}cqw` }}>
-        <div
-          style={{
-            fontSize: `${L.headFont}cqw`,
-            lineHeight: `${headLH}cqw`,
-            fontWeight: 700,
-            color: c.heading,
-            height: `${headLH}cqw`,
-            display: "flex",
-            alignItems: "center",
-          }}
-        >
-          {L.headBox && c.headingBg ? (
-            <span
-              style={{
-                display: "inline-block",
-                marginLeft: `-${L.headBox.inset}cqw`,
-                padding: `0 ${L.headBox.padX}cqw`,
-                height: `${L.headBox.h}cqw`,
-                lineHeight: `${L.headBox.h}cqw`,
-                background: c.headingBg,
-                color: c.headingText || "#fff",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {heading}
-            </span>
-          ) : (
-            heading
-          )}
-        </div>
-        <div style={{ height: "0.14cqw", background: c.heading, opacity: 0.35, margin: `0 0 ${L.pitch * 0.18}cqw` }} />
-        {filled.map(([label, value]) => (
+      <div key={`${si}-${items[0]?.ri ?? 0}-${items[0]?.cont ? "c" : "n"}`} data-sec style={{ marginTop: withMargin ? `${secMargin}cqw` : 0 }}>
+        <div data-head>
           <div
-            key={label}
             style={{
-              display: "grid",
-              gridTemplateColumns: `${labelCol}cqw 1.5cqw minmax(0,1fr)`,
-              fontSize: `${L.rowFont}cqw`,
-              lineHeight: `${L.pitch}cqw`,
-              color: c.text,
+              fontSize: `${L.headFont}cqw`,
+              lineHeight: `${headLH}cqw`,
+              fontWeight: 700,
+              color: c.heading,
+              height: `${headLH}cqw`,
+              display: "flex",
+              alignItems: "center",
             }}
           >
-            <span style={{ color: c.label, overflowWrap: "anywhere", fontWeight: L.labelBold ? 700 : undefined }}>{label}</span>
-            <span>{L.colon === false ? "" : ":"}</span>
-            <span style={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{value}</span>
+            {L.headBox && c.headingBg ? (
+              <span
+                style={{
+                  display: "inline-block",
+                  marginLeft: `-${L.headBox.inset}cqw`,
+                  padding: `0 ${L.headBox.padX}cqw`,
+                  height: `${L.headBox.h}cqw`,
+                  lineHeight: `${L.headBox.h}cqw`,
+                  background: c.headingBg,
+                  color: c.headingText || "#fff",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {sec.title}
+              </span>
+            ) : (
+              sec.title
+            )}
           </div>
-        ))}
+        </div>
+        {items.map((it, i) => {
+          const [label, value] = sec.rows[it.ri];
+          return (
+            <div
+              key={`${it.ri}-${i}`}
+              data-row
+              style={{
+                display: "grid",
+                gridTemplateColumns: `${labelCol}cqw 1.5cqw minmax(0,1fr)`,
+                fontSize: `${L.rowFont}cqw`,
+                lineHeight: `${L.pitch}cqw`,
+                color: c.text,
+              }}
+            >
+              <span style={{ color: c.label, overflowWrap: "anywhere", fontWeight: L.labelBold ? 700 : undefined }}>{it.cont ? "" : label}</span>
+              <span>{L.colon === false || it.cont ? "" : ":"}</span>
+              <span style={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{it.text ?? value}</span>
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -245,175 +354,125 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
     lineHeight: 1.2,
   };
 
+  const fontFamily = L.font || "var(--font-mukta), 'Noto Sans Devanagari', 'Segoe UI', sans-serif";
+
+  const header = L.header.none ? null : L.header.stacked ? (
+    <>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: `calc(${L.header.y}% - ${L.header.titleFont * 0.6}cqw)`,
+          textAlign: "center",
+          ...titleStyle,
+        }}
+      >
+        {title}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: `calc(${L.header.iconY}% - ${L.header.iconSize / 2}cqw)`,
+          display: "flex",
+          justifyContent: "center",
+        }}
+      >
+        {godIcon(L.header.iconSize)}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: `calc(${L.header.mantraY}% - ${L.header.titleFont * 0.6}cqw)`,
+          textAlign: "center",
+          ...titleStyle,
+        }}
+      >
+        {mantra}
+      </div>
+    </>
+  ) : (
+    <div
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: `calc(${L.header.y}% - ${L.header.iconSize / 2}cqw)`,
+        height: `${L.header.iconSize}cqw`,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "3cqw",
+      }}
+    >
+      <span style={titleStyle}>{title}</span>
+      {godIcon(L.header.iconSize)}
+      <span style={titleStyle}>{mantra}</span>
+    </div>
+  );
+
+  const bodyStyle = (topCqw: number): CSSProperties => ({
+    position: "absolute",
+    left: `${L.left}%`,
+    width: `${colW}%`,
+    top: `${topCqw}cqw`,
+  });
+
   return (
     <div
       ref={setRefs}
       data-biodata-preview
       data-main-photo-page2={photoOnPage2 ? "1" : undefined}
+      data-photo-radius={data.photoRadius ?? 3}
+      data-photo-size={data.photoSize ?? 100}
       data-extra-photo-0={profilePhotos[0] || ""}
       data-extra-photo-1={profilePhotos[1] || ""}
       data-extra-photo-2={profilePhotos[2] || ""}
       data-page-bg={L.bg}
       data-page2={L.page2 ? `${L.page2.x},${L.page2.top},${L.page2.bottom}` : ""}
       id="biodata-preview-card"
-      className="relative mx-auto w-full max-w-[480px] overflow-hidden shadow-xl"
-      style={{
-        containerType: "inline-size",
-        aspectRatio: "1000 / 1414",
-        fontFamily: L.font || "var(--font-mukta), 'Noto Sans Devanagari', 'Segoe UI', sans-serif",
-      }}
+      className="relative mx-auto w-full max-w-[480px]"
+      style={{ fontFamily }}
     >
-      {/* Template artwork (text-free). In-flow so the card keeps the exact A4 ratio in print. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={L.bg} alt="" draggable={false} style={{ display: "block", width: "100%", height: "auto" }} />
-
-      <div id="biodata-print-inner" style={{ position: "absolute", inset: 0 }}>
-        {/* Header */}
-        {L.header.none ? null : L.header.stacked ? (
-          <>
-            <div
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                top: `calc(${L.header.y}% - ${L.header.titleFont * 0.6}cqw)`,
-                textAlign: "center",
-                ...titleStyle,
-              }}
-            >
-              {title}
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                top: `calc(${L.header.iconY}% - ${L.header.iconSize / 2}cqw)`,
-                display: "flex",
-                justifyContent: "center",
-              }}
-            >
-              {godIcon(L.header.iconSize)}
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                top: `calc(${L.header.mantraY}% - ${L.header.titleFont * 0.6}cqw)`,
-                textAlign: "center",
-                ...titleStyle,
-              }}
-            >
-              {mantra}
-            </div>
-          </>
-        ) : (
-          <div
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: `calc(${L.header.y}% - ${L.header.iconSize / 2}cqw)`,
-              height: `${L.header.iconSize}cqw`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "3cqw",
-            }}
-          >
-            <span style={titleStyle}>{title}</span>
-            {godIcon(L.header.iconSize)}
-            <span style={titleStyle}>{mantra}</span>
-          </div>
-        )}
-
-        {/* Details */}
-        <div
-          ref={bodyRef}
-          style={{
-            position: "absolute",
-            left: `${L.left}%`,
-            width: `${colW / scale}%`,
-            top: `calc(${L.headY}% - ${(2 * L.headGap - L.pitch) / 2}cqw)`,
-            transform: scale < 1 ? `scale(${scale})` : undefined,
-            transformOrigin: "top left",
-          }}
-        >
-          {(() => {
-            let first = true;
-            const out: ReactNode[] = [];
-            for (const [h, rows] of [
-              [sectionTitle(data.language, "personalDetails", "Personal Details"), personal],
-              [sectionTitle(data.language, "familyDetails", "Family Details"), family],
-              [sectionTitle(data.language, "contactDetails", "Contact Details"), contact],
-            ] as [string, Row[]][]) {
-              const node = section(h, rows, first);
-              if (node) {
-                out.push(node);
-                first = false;
-              }
-            }
-            return out;
-          })()}
-        </div>
-
-        {/* Photo */}
-        <div
-          style={{
-            position: "absolute",
-            left: `${L.photo.left}%`,
-            top: `${L.photo.top}%`,
-            width: `${L.photo.w}cqw`,
-            height: `${L.photo.h}cqw`,
-            display: photoOnPage2 ? "none" : undefined,
-            border: L.photo.round ? "none" : `0.4cqw solid ${c.photoBorder}`,
-            borderRadius: L.photo.round ? "50%" : "0.6cqw",
-            overflow: "hidden",
-            background: "rgba(128,128,128,0.18)",
-            boxSizing: "border-box",
-          }}
-        >
-          {profilePhotos.length ? (
-            <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {/* The main profile photo must use the entire photo frame.
-                  Additional photos are rendered on the dedicated extra-photo page.
-                  The old grid divided this frame into 2/3 rows when multiple photos
-                  were selected, making the main image appear unnecessarily tiny. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={profilePhotos[0]}
-                alt={`${data.fullName || "Photo"} 1`}
-                draggable={false}
-                onContextMenu={(e) => e.preventDefault()}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: L.photo.round ? "cover" : "contain",
-                  objectPosition: "center",
-                  display: "block",
-                  userSelect: "none",
-                }}
-              />
-            </div>
-          ) : (
-            <div
-              style={{
-                height: "100%",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                color: c.text,
-                opacity: 0.5,
-              }}
-            >
-              <span style={{ fontSize: "7cqw", lineHeight: 1 }}>👤</span>
-              <span style={{ fontSize: "1.6cqw", letterSpacing: "0.2em", marginTop: "1cqw" }}>PHOTO</span>
-            </div>
-          )}
+      {/* Hidden copy used only to measure section heights (same width / cqw units as the pages) */}
+      <div
+        ref={measureRef}
+        aria-hidden
+        style={{ position: "absolute", left: 0, top: 0, width: "100%", height: 0, visibility: "hidden", pointerEvents: "none", containerType: "inline-size", fontFamily }}
+      >
+        <div style={{ position: "absolute", left: 0, top: 0, width: `${colW}%` }}>
+          {sections.map((sec, si) => renderSection(si, sec.rows.map((_, ri) => ({ ri })), false))}
         </div>
       </div>
+
+      {pages.map((slices, pi) => (
+        <div key={pi} className={pi ? "mt-8" : undefined}>
+          {pi > 0 && (
+            <p className="mb-2 text-center text-xs font-semibold tracking-wide text-stone-500">
+              PAGE {pi + 1} — DETAILS
+            </p>
+          )}
+          <div
+            data-pdf-page
+            className="relative overflow-hidden shadow-xl"
+            style={{ containerType: "inline-size", aspectRatio: "1000 / 1414", fontFamily }}
+          >
+            {/* Template artwork (text-free). In-flow so the page keeps the exact A4 ratio in print. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={L.bg} alt="" draggable={false} style={{ display: "block", width: "100%", height: "auto" }} />
+            <div style={{ position: "absolute", inset: 0 }}>
+              {pi === 0 && header}
+              <div style={bodyStyle(pi === 0 ? top1 : top2)}>
+                {slices.map((sl, i) => renderSection(sl.si, sl.items, i > 0))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 });

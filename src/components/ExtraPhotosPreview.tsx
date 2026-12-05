@@ -30,7 +30,7 @@ export default function ExtraPhotosPreview({ data }: { data: BiodataFormData }) 
       {pages.map((pagePhotos, pageIdx) => (
         <div key={pageIdx} className="mx-auto mt-6 w-full max-w-[480px]">
           <p className="mb-2 text-center text-xs font-semibold tracking-wide text-stone-500">
-            PAGE {pageIdx + 2} — {pageIdx === 0 && mainOnPage2 ? "MAIN PHOTO" : `PHOTO ${pageIdx + (mainOnPage2 ? 1 : 2)}`}
+            {pageIdx === 0 && mainOnPage2 ? "MAIN PHOTO" : `PHOTO ${pageIdx + (mainOnPage2 ? 1 : 2)}`}
           </p>
           <div
             className="grid overflow-hidden border border-stone-200 bg-white shadow-xl"
@@ -50,7 +50,8 @@ export default function ExtraPhotosPreview({ data }: { data: BiodataFormData }) 
                   alt={`Photo ${pageIdx * 2 + i + 1}`}
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className="max-h-full max-w-full select-none rounded-[2.2%] object-contain"
+                  className="select-none object-contain"
+                  style={{ borderRadius: `${data.photoRadius ?? 3}%`, maxHeight: `${data.photoSize ?? 100}%`, maxWidth: `${data.photoSize ?? 100}%` }}
                 />
               </div>
             ))}

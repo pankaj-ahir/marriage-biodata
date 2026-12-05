@@ -90,28 +90,8 @@ async function waitForImages(root: HTMLElement) {
   );
 }
 
-export async function captureElementToPdf(
-  element: HTMLElement,
-  fileName: string
-): Promise<void> {
-  const JsPDF = await getJsPDF();
-
-  try {
-    await document.fonts?.ready;
-  } catch {
-    /* ignore */
-  }
-
-  // Photo pages: when the template says so, the MAIN photo is not on page 1 but on page 2,
-  // followed by the other photos (2 photos per page).
-  const mainOnPage2 = element.getAttribute("data-main-photo-page2") === "1";
-  const extraPhotos = [
-    mainOnPage2 ? element.getAttribute("data-extra-photo-0") || "" : "",
-    element.getAttribute("data-extra-photo-1") || "",
-    element.getAttribute("data-extra-photo-2") || "",
-  ].filter(Boolean).slice(0, 3);
-
-  const { host, node } = makeOffscreenClone(element);
+async function renderCard(el: HTMLElement): Promise<HTMLCanvasElement> {
+  const { host, node } = makeOffscreenClone(el);
   let canvas: HTMLCanvasElement;
   try {
     await waitForImages(node);
@@ -151,6 +131,37 @@ export async function captureElementToPdf(
     host.remove();
   }
 
+  return canvas;
+}
+
+export async function captureElementToPdf(
+  element: HTMLElement,
+  fileName: string
+): Promise<void> {
+  const JsPDF = await getJsPDF();
+
+  try {
+    await document.fonts?.ready;
+  } catch {
+    /* ignore */
+  }
+
+  // Photo pages: when the template says so, the MAIN photo is not on page 1 but on page 2,
+  // followed by the other photos (2 photos per page).
+  const mainOnPage2 = element.getAttribute("data-main-photo-page2") === "1";
+  const extraPhotos = [
+    mainOnPage2 ? element.getAttribute("data-extra-photo-0") || "" : "",
+    element.getAttribute("data-extra-photo-1") || "",
+    element.getAttribute("data-extra-photo-2") || "",
+  ].filter(Boolean).slice(0, 3);
+
+  // Every detail page of the biodata is its own element (long biodatas have more than one)
+  const pageEls = Array.from(element.querySelectorAll<HTMLElement>("[data-pdf-page]"));
+  const cards = pageEls.length ? pageEls : [element];
+  const canvases: HTMLCanvasElement[] = [];
+  for (const el of cards) canvases.push(await renderCard(el));
+  const canvas = canvases[0];
+
   const imgData = canvas.toDataURL("image/jpeg", 0.92);
 
   const pdf = new JsPDF({
@@ -176,6 +187,22 @@ export async function captureElementToPdf(
     w = (PAGE_H * canvas.width) / canvas.height;
   }
   pdf.addImage(imgData, "JPEG", (PAGE_W - w) / 2, 0, w, h, undefined, "FAST");
+
+  // Continuation pages of long biodatas
+  for (let ci = 1; ci < canvases.length; ci++) {
+    const cv = canvases[ci];
+    const cpx = cv.getContext("2d")!.getImageData(2, 2, 1, 1).data;
+    pdf.addPage();
+    pdf.setFillColor(cpx[0], cpx[1], cpx[2]);
+    pdf.rect(0, 0, PAGE_W, PAGE_H, "F");
+    let cw = PAGE_W;
+    let ch = (PAGE_W * cv.height) / cv.width;
+    if (ch > PAGE_H) {
+      ch = PAGE_H;
+      cw = (PAGE_H * cv.width) / cv.height;
+    }
+    pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", (PAGE_W - cw) / 2, 0, cw, ch, undefined, "FAST");
+  }
 
   // Additional profile photos are placed on a fresh A4 page, split into two equal halves.
   for (let pageStart = 0; pageStart < extraPhotos.length; pageStart += 1) {
@@ -234,11 +261,16 @@ export async function captureElementToPdf(
     for (let i = 0; i < pagePhotos.length; i++) {
       try {
         const img = await loadPhoto(pagePhotos[i]);
-        const boxX = insetX;
-        const boxY = insetTop + i * slotH;
-        const boxW = PAGE_W - insetX * 2;
+        const sizePct = Number(element.getAttribute("data-photo-size") ?? 100);
+        const f = Math.min(1, Math.max(0.3, (Number.isFinite(sizePct) ? sizePct : 100) / 100));
+        const fullW = PAGE_W - insetX * 2;
+        const boxW = fullW * f;
+        const boxX = insetX + (fullW - boxW) / 2;
+        const slotFull = slotH;
+        const slotHf = slotFull * f;
+        const boxY = insetTop + i * slotFull + (slotFull - slotHf) / 2;
         const ir = img.width / img.height;
-        const br = boxW / slotH;
+        const br = boxW / slotHf;
 
         // Fit the complete photo inside its half-page slot. Do not crop or stretch
         // portrait/landscape images; preserve the original aspect ratio.
@@ -248,15 +280,15 @@ export async function captureElementToPdf(
           drawW = boxW;
           drawH = boxW / ir;
         } else {
-          drawH = slotH;
-          drawW = slotH * ir;
+          drawH = slotHf;
+          drawW = slotHf * ir;
         }
 
         const x = boxX + (boxW - drawW) / 2;
-        const y = boxY + (slotH - drawH) / 2;
+        const y = boxY + (slotHf - drawH) / 2;
         if (!hasBg) {
           pdf.setFillColor(255, 255, 255);
-          pdf.rect(boxX, boxY, boxW, slotH, "F");
+          pdf.rect(boxX, boxY, boxW, slotHf, "F");
         }
         // Re-encode through a canvas: jsPDF only understands JPEG/PNG, but uploads can be WebP/HEIC-decoded etc.
         const maxSide = 2400;
@@ -271,12 +303,15 @@ export async function captureElementToPdf(
         const photoData = cv.toDataURL("image/jpeg", 0.92);
         const imageFormat = "JPEG";
         // Slightly rounded corners: clip to a rounded rectangle; if clipping is unsupported draw the plain photo
-        const radius = Math.min(drawW, drawH) * 0.022;
+        const radiusPct = Number(element.getAttribute("data-photo-radius") ?? 3);
+        const radius = Math.min(drawW, drawH) * (Number.isFinite(radiusPct) ? radiusPct : 3) / 100;
         try {
           pdf.saveGraphicsState();
-          pdf.roundedRect(x, y, drawW, drawH, radius, radius, null);
-          pdf.clip();
-          pdf.discardPath();
+          if (radius > 0.05) {
+            pdf.roundedRect(x, y, drawW, drawH, radius, radius, null);
+            pdf.clip();
+            pdf.discardPath();
+          }
           pdf.addImage(photoData, imageFormat, x, y, drawW, drawH, undefined, "FAST");
           pdf.restoreGraphicsState();
         } catch (clipErr) {

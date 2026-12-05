@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { serverConfig, verifyToken } from "@/lib/payment/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,10 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   let browser;
   try {
+    // Clean PDFs are for paying users: a valid access token is required when payment is on
+    if (serverConfig().enabled && !verifyToken(req.headers.get("x-access-token"))) {
+      return NextResponse.json({ error: "Payment required" }, { status: 402 });
+    }
     const body = await req.json();
     const html = typeof body.html === "string" ? body.html : "";
     const css = typeof body.css === "string" ? body.css : "";
