@@ -25,6 +25,14 @@ export const loadAccess = (): StoredAccess | null => {
   }
 };
 
+export const clearAccess = () => {
+  try {
+    localStorage.removeItem(STORE_KEY);
+  } catch {
+    /* ignore */
+  }
+};
+
 export const saveAccess = (a: StoredAccess) => {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(a));
@@ -33,18 +41,31 @@ export const saveAccess = (a: StoredAccess) => {
   }
 };
 
-/** Asks the server whether the stored token is still genuine. */
-export async function accessIsValid(a: StoredAccess | null): Promise<boolean> {
-  if (!a) return false;
+export interface Identity {
+  name?: string;
+  dob?: string;
+  phone?: string;
+}
+
+export type AuthResult = "ok" | "expired" | "different_person" | "error";
+
+/**
+ * Asked before EVERY download. The server checks that the paid window is open and that this is still
+ * the same biodata (name / date of birth / mobile) that was paid for.
+ */
+export async function authorizeDownload(a: StoredAccess | null, identity: Identity): Promise<AuthResult> {
+  if (!a) return "expired";
   try {
-    const res = await fetch("/api/payment/check", {
+    const res = await fetch("/api/payment/authorize", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: a.token }),
+      body: JSON.stringify({ token: a.token, identity }),
     });
-    return res.ok;
+    if (res.ok) return "ok";
+    const j = await res.json().catch(() => ({}));
+    return j?.reason === "different_person" ? "different_person" : "expired";
   } catch {
-    return false;
+    return "error"; // network problem: never allow the download
   }
 }
 
@@ -88,19 +109,60 @@ export class PaymentCancelled extends Error {
   }
 }
 
-/** Opens Razorpay, waits for the payment, verifies it on the server, returns token + receipt. */
-export async function payForDownload(prefill: { name?: string; email?: string; contact?: string }): Promise<StoredAccess> {
+const PENDING_KEY = "fbm-pay-pending";
+
+async function verifyOnServer(p: { orderId: string; paymentId: string; signature: string }, name?: string): Promise<StoredAccess> {
+  const verifyRes = await fetch("/api/payment/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(p),
+  });
+  const v = await verifyRes.json().catch(() => ({}));
+  if (!verifyRes.ok) throw new Error(v?.error || "Verification failed");
+  const receipt: PaymentReceipt = { ...v.receipt, name: name || undefined };
+  const access: StoredAccess = { token: v.token, exp: v.exp, receipt };
+  saveAccess(access);
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* ignore */
+  }
+  return access;
+}
+
+/** Money was taken but verification could not finish (network): try again on the next visit. */
+export async function retryPendingVerification(): Promise<StoredAccess | null> {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as { orderId: string; paymentId: string; signature: string; name?: string; at: number };
+    if (Date.now() - p.at > 30 * 60 * 1000) {
+      localStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    return await verifyOnServer(p, p.name);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Opens Razorpay and waits for the payment. A download is only possible when the server has verified the
+ * payment — a failed or cancelled payment always ends in an error (never in a PDF).
+ */
+export async function payForDownload(prefill: { name?: string; dob?: string; email?: string; contact?: string }): Promise<StoredAccess> {
   await loadCheckoutScript();
 
   const orderRes = await fetch("/api/payment/create-order", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: prefill.name, email: prefill.email, phone: prefill.contact }),
+    body: JSON.stringify({ name: prefill.name, dob: prefill.dob, email: prefill.email, phone: prefill.contact }),
   });
   const order = await orderRes.json().catch(() => ({}));
   if (!orderRes.ok) throw new Error(order?.error || "Could not start the payment");
 
   const paid = await new Promise<RazorpayResponse>((resolve, reject) => {
+    let lastFailure = "";
     const rzp = new window.Razorpay!({
       key: order.keyId || PAYMENT_CONFIG.razorpayKeyId,
       amount: order.amount,
@@ -111,27 +173,33 @@ export async function payForDownload(prefill: { name?: string; email?: string; c
       prefill: { name: prefill.name || "", email: prefill.email || "", contact: prefill.contact || "" },
       theme: { color: PAYMENT_CONFIG.themeColor },
       handler: (r: RazorpayResponse) => resolve(r),
-      modal: { ondismiss: () => reject(new PaymentCancelled()) },
+      // the user may retry inside the window after a failure; only when it is closed do we give up
+      modal: { ondismiss: () => reject(lastFailure ? new Error(`Payment failed: ${lastFailure}`) : new PaymentCancelled()) },
     });
-    rzp.on("payment.failed", (r) => reject(new Error(r?.error?.description || "Payment failed")));
+    rzp.on("payment.failed", (r) => {
+      lastFailure = r?.error?.description || "payment was not completed";
+    });
     rzp.open();
   });
 
-  const verifyRes = await fetch("/api/payment/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature }),
-  });
-  const v = await verifyRes.json().catch(() => ({}));
-  if (!verifyRes.ok) {
+  try {
+    localStorage.setItem(
+      PENDING_KEY,
+      JSON.stringify({ orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature, name: prefill.name, at: Date.now() })
+    );
+  } catch {
+    /* ignore */
+  }
+  try {
+    return await verifyOnServer(
+      { orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature },
+      prefill.name
+    );
+  } catch (e) {
     throw new Error(
-      `${v?.error || "Verification failed"}. If money was deducted, contact support with payment ID ${paid.razorpay_payment_id}.`
+      `${e instanceof Error ? e.message : "Verification failed"}. If money was deducted, reopen this page — it will be re-checked automatically — or contact support with payment ID ${paid.razorpay_payment_id}.`
     );
   }
-  const receipt: PaymentReceipt = { ...v.receipt, name: prefill.name || undefined };
-  const access: StoredAccess = { token: v.token, exp: v.exp, receipt };
-  saveAccess(access);
-  return access;
 }
 
 /** One-page A4 receipt as a PDF file (made in the browser). */

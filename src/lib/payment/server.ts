@@ -17,7 +17,7 @@ export function serverConfig() {
     tokenSecret: process.env.PAYMENT_TOKEN_SECRET || process.env.RAZORPAY_KEY_SECRET || "",
     /** price in rupees – always read on the server so the browser cannot change it */
     priceInr: readNum(process.env.PDF_PRICE_INR || process.env.NEXT_PUBLIC_PDF_PRICE_INR, PAYMENT_DEFAULTS.priceInr),
-    accessHours: readNum(process.env.NEXT_PUBLIC_ACCESS_HOURS, PAYMENT_DEFAULTS.accessHours),
+    accessMinutes: readNum(process.env.NEXT_PUBLIC_ACCESS_MINUTES, PAYMENT_DEFAULTS.accessMinutes),
     itemName: process.env.NEXT_PUBLIC_PAYMENT_ITEM_NAME || PAYMENT_DEFAULTS.itemName,
     enabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED !== "false",
   };
@@ -69,6 +69,8 @@ export interface AccessPayload {
   a: number;
   /** expiry, ms since epoch */
   exp: number;
+  /** identity fingerprint of the biodata that was paid for ("name.dob.mobile" hashes) */
+  f: string;
 }
 
 const b64 = (s: string) => Buffer.from(s).toString("base64url");
@@ -98,3 +100,45 @@ export function verifyToken(token: unknown): AccessPayload | null {
 }
 
 export const clean = (v: unknown, max = 80) => (typeof v === "string" ? v.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max) : "");
+
+// ───────── "same biodata" check ─────────
+export interface Identity {
+  name?: string;
+  dob?: string;
+  phone?: string;
+}
+
+const norm = {
+  name: (v?: string) => (v || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
+  dob: (v?: string) => (v || "").replace(/\D/g, ""),
+  phone: (v?: string) => (v || "").replace(/\D/g, "").slice(-10),
+};
+
+const h = (field: string, value: string) =>
+  value ? crypto.createHmac("sha256", serverConfig().tokenSecret).update(`id|${field}|${value}`).digest("hex").slice(0, 16) : "-";
+
+/** "name.dob.mobile" — hashes only, never the raw values */
+export function fingerprint(id: Identity): string {
+  return [h("n", norm.name(id.name)), h("d", norm.dob(id.dob)), h("p", norm.phone(id.phone))].join(".");
+}
+
+/**
+ * Same biodata = none of name / date of birth / mobile changed, or exactly ONE of them changed
+ * while the other two still match (a typo fix, a new number). Two or more changes = a different person.
+ */
+export function sameBiodata(paidFp: string, current: Identity): boolean {
+  const a = paidFp.split(".");
+  const b = fingerprint(current).split(".");
+  if (a.length !== 3 || b.length !== 3) return false;
+  let match = 0;
+  let diff = 0;
+  for (let i = 0; i < 3; i++) {
+    if (a[i] === "-" || b[i] === "-") {
+      diff += a[i] === b[i] ? 0 : 1; // a field was added/removed after paying counts as a change
+      continue;
+    }
+    if (a[i] === b[i]) match++;
+    else diff++;
+  }
+  return diff === 0 || (diff === 1 && match >= 2);
+}

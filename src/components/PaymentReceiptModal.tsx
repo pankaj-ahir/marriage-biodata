@@ -6,14 +6,15 @@ import { downloadReceiptPdf } from "@/lib/payment/client";
 
 interface Props {
   receipt: PaymentReceipt;
-  hours: number;
+  minutes: number;
+  expiresAt: number | null;
   busy: boolean;
   onDownloadBiodata: () => void;
   onClose: () => void;
 }
 
 /** Shown after a successful payment: receipt details + the Download buttons. */
-export default function PaymentReceiptModal({ receipt, hours, busy, onDownloadBiodata, onClose }: Props) {
+export default function PaymentReceiptModal({ receipt, minutes, expiresAt, busy, onDownloadBiodata, onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -77,7 +78,9 @@ export default function PaymentReceiptModal({ receipt, hours, busy, onDownloadBi
           </button>
         </div>
         <p className="mt-3 text-center text-[11px] text-stone-500">
-          You can download again for the next {hours} hours without paying again (for example after small edits).
+          You can edit and download this same biodata again free for {minutes} minutes
+          {expiresAt ? ` (until ${new Date(expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })})` : ""}.
+          A different person&apos;s biodata needs a new payment.
         </p>
       </div>
     </div>

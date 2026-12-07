@@ -9,7 +9,7 @@ import ExtraPhotosPreview from "./ExtraPhotosPreview";
 import PhotoLivePreview from "./PhotoLivePreview";
 import PaymentReceiptModal from "./PaymentReceiptModal";
 import { PAYMENT_CONFIG, formatInr, type PaymentReceipt } from "@/lib/paymentConfig";
-import { loadAccess, accessIsValid, payForDownload, PaymentCancelled } from "@/lib/payment/client";
+import { loadAccess, clearAccess, authorizeDownload, payForDownload, retryPendingVerification, PaymentCancelled } from "@/lib/payment/client";
 import { translateKnown } from "@/lib/valueDictionary";
 import { transliterate, hasLatinWords } from "@/lib/transliterate";
 import { cn } from "@/lib/utils";
@@ -387,15 +387,39 @@ export default function BiodataForm() {
   const [paying, setPaying] = useState(false);
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
-  const [paid, setPaid] = useState(false);
+  const [accessExp, setAccessExp] = useState<number | null>(null); // end of the free-edit window
+  const [now, setNow] = useState(() => Date.now());
+  const paid = accessExp !== null && accessExp > now;
+
   useEffect(() => {
     if (!PAYMENT_CONFIG.enabled) return;
     const a = loadAccess();
     if (a) {
-      setPaid(true);
+      setAccessExp(a.exp);
       setReceipt(a.receipt);
+    } else {
+      // payment went through but verification was interrupted earlier: finish it now
+      void retryPendingVerification().then((r) => {
+        if (r) {
+          setAccessExp(r.exp);
+          setReceipt(r.receipt);
+          setShowReceipt(true);
+        }
+      });
     }
   }, []);
+  useEffect(() => {
+    if (accessExp === null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, [accessExp]);
+
+  /** name / date of birth / mobile of the biodata that is on screen right now */
+  const currentIdentity = () => ({
+    name: data.fullName || getFields("personal").find((f) => f.key === "fullName")?.value || "",
+    dob: getFields("personal").find((f) => f.key === "dob")?.value || data.dob || "",
+    phone: (getFields("contact").find((f) => f.key === "phone")?.value || "").replace(/\D/g, "").slice(-10),
+  });
 
   const fileRef = useRef<HTMLInputElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
@@ -962,7 +986,58 @@ export default function BiodataForm() {
     }
   };
 
-  /** Download button: pay first (if payment is on), then the PDF. */
+  /** Pay, then show the receipt. Never downloads by itself: a failed / cancelled payment ends in an error. */
+  const startPayment = async () => {
+    setPaying(true);
+    try {
+      const id = currentIdentity();
+      const emailRow = getFields("contact").find((f) => f.key === "email" && f.value);
+      const access = await payForDownload({
+        name: id.name || undefined,
+        dob: id.dob || undefined,
+        email: emailRow?.value || undefined,
+        contact: id.phone || undefined,
+      });
+      setAccessExp(access.exp);
+      setNow(Date.now());
+      setReceipt(access.receipt);
+      setShowReceipt(true); // receipt + "Download" button (a fresh tap works on every phone)
+    } catch (err) {
+      if (!(err instanceof PaymentCancelled)) setError(err instanceof Error ? err.message : "Payment failed");
+      else setError("Payment was cancelled, so the PDF was not downloaded.");
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  /**
+   * The ONLY way to a PDF when payment is on: the server must approve (paid window open + same biodata).
+   * Anything else — expired, different person, network error — never produces a file.
+   */
+  const downloadWithAccess = async () => {
+    const stored = loadAccess();
+    const verdict = await authorizeDownload(stored, currentIdentity());
+    if (verdict === "ok") {
+      setAccessExp(stored!.exp);
+      setReceipt(stored!.receipt);
+      await generatePdf();
+      return;
+    }
+    if (verdict === "error") {
+      setError("Could not check your payment (no internet?). Please try again.");
+      return;
+    }
+    // expired or a different biodata: a new payment is needed
+    clearAccess();
+    setAccessExp(null);
+    const msg =
+      verdict === "different_person"
+        ? `This looks like a NEW biodata (name, date of birth or mobile changed). Your earlier payment covers only the same biodata for ${PAYMENT_CONFIG.accessMinutes} minutes.\n\nPay ${formatInr(PAYMENT_CONFIG.priceInr * 100)} to download this one?`
+        : `Your ${PAYMENT_CONFIG.accessMinutes}-minute free-edit window has ended.\n\nPay ${formatInr(PAYMENT_CONFIG.priceInr * 100)} to download again?`;
+    if (window.confirm(msg)) await startPayment();
+  };
+
+  /** Download button */
   const downloadPdf = async () => {
     setError("");
     if (!showPreview) {
@@ -973,31 +1048,11 @@ export default function BiodataForm() {
       await generatePdf();
       return;
     }
-    // Already paid (valid for a few hours): download straight away
-    const stored = loadAccess();
-    if (stored && (await accessIsValid(stored))) {
-      setPaid(true);
-      setReceipt(stored.receipt);
-      await generatePdf();
+    if (loadAccess()) {
+      await downloadWithAccess();
       return;
     }
-    setPaying(true);
-    try {
-      const phoneRow = getFields("contact").find((f) => f.key === "phone" && f.value);
-      const emailRow = getFields("contact").find((f) => f.key === "email" && f.value);
-      const access = await payForDownload({
-        name: data.fullName || undefined,
-        email: emailRow?.value || undefined,
-        contact: phoneRow?.value ? phoneRow.value.replace(/\D/g, "").slice(-10) : undefined,
-      });
-      setPaid(true);
-      setReceipt(access.receipt);
-      setShowReceipt(true); // receipt + "Download" button (a fresh tap works on every phone)
-    } catch (err) {
-      if (!(err instanceof PaymentCancelled)) setError(err instanceof Error ? err.message : "Payment failed");
-    } finally {
-      setPaying(false);
-    }
+    await startPayment();
   };
 
   const currentSection: FormFieldRow["section"] =
@@ -1426,15 +1481,22 @@ export default function BiodataForm() {
           {error && <p className="text-center text-sm text-red-600">{error}</p>}
           {PAYMENT_CONFIG.enabled && !paid && (
             <p className="text-center text-xs text-stone-500">
-              One-time payment of {formatInr(PAYMENT_CONFIG.priceInr * 100)} (UPI, cards, net banking). You get a receipt and can re-download for {PAYMENT_CONFIG.accessHours} hours.
+              One-time payment of {formatInr(PAYMENT_CONFIG.priceInr * 100)} (UPI, cards, net banking). After paying you can edit and
+              re-download the SAME biodata free for {PAYMENT_CONFIG.accessMinutes} minutes.
+            </p>
+          )}
+          {PAYMENT_CONFIG.enabled && paid && accessExp !== null && (
+            <p className="text-center text-xs font-medium text-green-700">
+              Paid ✓ — free edits and downloads for {Math.max(1, Math.ceil((accessExp - now) / 60000))} more min (same name, date of birth and mobile).
             </p>
           )}
           {showReceipt && receipt && (
             <PaymentReceiptModal
               receipt={receipt}
-              hours={PAYMENT_CONFIG.accessHours}
+              minutes={PAYMENT_CONFIG.accessMinutes}
+              expiresAt={accessExp}
               busy={isGenerating}
-              onDownloadBiodata={() => void generatePdf()}
+              onDownloadBiodata={() => void downloadWithAccess()}
               onClose={() => setShowReceipt(false)}
             />
           )}

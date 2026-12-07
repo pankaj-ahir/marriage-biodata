@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clean, isConfigured, razorpay, serverConfig } from "@/lib/payment/server";
+import { clean, fingerprint, isConfigured, razorpay, serverConfig } from "@/lib/payment/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** POST { name?, email?, phone? } -> creates a Razorpay order for the price set on the SERVER. */
+/** POST { name?, dob?, email?, phone? } -> creates a Razorpay order for the price set on the SERVER. */
 export async function POST(req: NextRequest) {
   if (!isConfigured()) {
     return NextResponse.json(
@@ -22,7 +22,14 @@ export async function POST(req: NextRequest) {
         amount,
         currency: "INR",
         receipt: `mb_${Date.now()}`,
-        notes: { item: c.itemName, name: clean(body.name), email: clean(body.email), phone: clean(body.phone, 20) },
+        notes: {
+          item: c.itemName,
+          name: clean(body.name),
+          email: clean(body.email),
+          phone: clean(body.phone, 20),
+          // which biodata this payment is for (hashes only)
+          fp: fingerprint({ name: clean(body.name), dob: clean(body.dob, 20), phone: clean(body.phone, 20) }),
+        },
       },
     });
     return NextResponse.json({ orderId: order.id, amount: order.amount, currency: order.currency, keyId: c.keyId });

@@ -20,8 +20,8 @@ export const PAYMENT_DEFAULTS = {
   /** Name shown on the payment window and on the receipt */
   brandName: "Marriage Biodata",
   itemName: "Marriage Biodata PDF",
-  /** After paying, the user can download again (e.g. after small edits) for this many hours */
-  accessHours: 24,
+  /** After paying, the SAME biodata can be edited and downloaded again for this many minutes */
+  accessMinutes: 30,
   /** Accent colour of the Razorpay window */
   themeColor: "#7a5c14",
   supportEmail: "",
@@ -34,7 +34,7 @@ export const PAYMENT_CONFIG = {
   currency: PAYMENT_DEFAULTS.currency,
   brandName: process.env.NEXT_PUBLIC_BRAND_NAME || PAYMENT_DEFAULTS.brandName,
   itemName: process.env.NEXT_PUBLIC_PAYMENT_ITEM_NAME || PAYMENT_DEFAULTS.itemName,
-  accessHours: num(process.env.NEXT_PUBLIC_ACCESS_HOURS, PAYMENT_DEFAULTS.accessHours),
+  accessMinutes: num(process.env.NEXT_PUBLIC_ACCESS_MINUTES, PAYMENT_DEFAULTS.accessMinutes),
   themeColor: process.env.NEXT_PUBLIC_PAYMENT_THEME_COLOR || PAYMENT_DEFAULTS.themeColor,
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || PAYMENT_DEFAULTS.supportEmail,
   /** Public key id (rzp_test_... / rzp_live_...). The SECRET key lives only on the server. */

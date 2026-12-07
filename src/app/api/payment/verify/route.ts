@@ -63,8 +63,11 @@ export async function POST(req: NextRequest) {
       email: payment.email,
       contact: payment.contact,
     };
-    const exp = Date.now() + c.accessHours * 3600 * 1000;
-    const token = signToken({ p: paymentId, o: orderId, a: payment.amount, exp });
+    // the fingerprint was stored on the order by OUR server when the order was created
+    const order = await razorpay<{ notes?: Record<string, string> }>(`/v1/orders/${encodeURIComponent(orderId)}`);
+    const fp = typeof order.notes?.fp === "string" ? order.notes.fp : "";
+    const exp = Date.now() + c.accessMinutes * 60 * 1000;
+    const token = signToken({ p: paymentId, o: orderId, a: payment.amount, exp, f: fp });
     return NextResponse.json({ ok: true, token, exp, receipt });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Verification failed" }, { status: 502 });
