@@ -134,6 +134,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
   // ---- pagination: sections are never cut in the middle ---------------------------------------
   const allOnOne: Slice[][] = [sections.map((sec, si) => ({ si, items: sec.rows.map((_, ri) => ({ ri })) }))];
   const [pages, setPages] = useState<Slice[][]>(allOnOne);
+  const [heights, setHeights] = useState<number[]>([]); // used height of each page (cqw)
   const sig = JSON.stringify(sections) + `|${colW}|${labelCol}|${L.rowFont}|${L.pitch}|${avail1}|${avail2}`;
 
   useLayoutEffect(() => {
@@ -155,7 +156,9 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
       let used = 0;
       let cap = avail1;
       const page = () => out[out.length - 1];
+      const hs: number[] = [];
       const newPage = () => {
+        hs.push(used);
         out.push([]);
         used = 0;
         cap = avail2;
@@ -223,6 +226,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
               const k = Math.max(1, Math.min(words - 1, Math.floor((words * take) / lines)));
               const [first, rest] = splitWords(text, k);
               slice.items.push({ ri, text: first, cont });
+              used = cap; // this page is full
               if (!rest) return;
               text = rest;
               lines = Math.max(1, lines - take);
@@ -241,8 +245,12 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
           }
         });
       });
-      const next = out.filter((p) => p.length);
+      hs.push(used);
+      const keep = out.map((p, i) => (p.length ? i : -1)).filter((i) => i >= 0);
+      const next = keep.map((i) => out[i]);
+      const nextH = keep.map((i) => hs[i] ?? 0);
       setPages((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      setHeights((prev) => (JSON.stringify(prev) === JSON.stringify(nextH) ? prev : nextH));
     };
     measure();
     const t = window.setTimeout(measure, 250); // after webfonts / layout settle
@@ -466,7 +474,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
             <img src={L.bg} alt="" draggable={false} style={{ display: "block", width: "100%", height: "auto" }} />
             <div style={{ position: "absolute", inset: 0 }}>
               {pi === 0 && header}
-              <div style={bodyStyle(pi === 0 ? top1 : top2)}>
+              <div style={bodyStyle(pi === 0 ? top1 : top2 + Math.max(0, (avail2 - (heights[pi] ?? avail2)) / 2))}>
                 {slices.map((sl, i) => renderSection(sl.si, sl.items, i > 0))}
               </div>
             </div>

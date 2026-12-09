@@ -472,7 +472,7 @@ export default function BiodataForm() {
             ...r,
             type: def.type ?? r.type,
             options: def.options ?? r.options,
-            required: def.required ?? r.required,
+            required: !!def.required,
             readOnly: def.readOnly,
             value: isSelect ? canonicalOption(r.value) : r.value,
           };
