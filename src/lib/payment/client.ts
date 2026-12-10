@@ -8,6 +8,8 @@ export interface StoredAccess {
   token: string;
   exp: number;
   receipt: PaymentReceipt;
+  /** name / date of birth / mobile of the biodata that was paid for */
+  identity?: Identity;
 }
 
 export const loadAccess = (): StoredAccess | null => {
@@ -111,7 +113,7 @@ export class PaymentCancelled extends Error {
 
 const PENDING_KEY = "fbm-pay-pending";
 
-async function verifyOnServer(p: { orderId: string; paymentId: string; signature: string }, name?: string): Promise<StoredAccess> {
+async function verifyOnServer(p: { orderId: string; paymentId: string; signature: string }, name?: string, identity?: Identity): Promise<StoredAccess> {
   const verifyRes = await fetch("/api/payment/verify", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -120,7 +122,7 @@ async function verifyOnServer(p: { orderId: string; paymentId: string; signature
   const v = await verifyRes.json().catch(() => ({}));
   if (!verifyRes.ok) throw new Error(v?.error || "Verification failed");
   const receipt: PaymentReceipt = { ...v.receipt, name: name || undefined };
-  const access: StoredAccess = { token: v.token, exp: v.exp, receipt };
+  const access: StoredAccess = { token: v.token, exp: v.exp, receipt, identity };
   saveAccess(access);
   try {
     localStorage.removeItem(PENDING_KEY);
@@ -135,12 +137,12 @@ export async function retryPendingVerification(): Promise<StoredAccess | null> {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
     if (!raw) return null;
-    const p = JSON.parse(raw) as { orderId: string; paymentId: string; signature: string; name?: string; at: number };
+    const p = JSON.parse(raw) as { orderId: string; paymentId: string; signature: string; name?: string; identity?: Identity; at: number };
     if (Date.now() - p.at > 30 * 60 * 1000) {
       localStorage.removeItem(PENDING_KEY);
       return null;
     }
-    return await verifyOnServer(p, p.name);
+    return await verifyOnServer(p, p.name, p.identity);
   } catch {
     return null;
   }
@@ -185,7 +187,7 @@ export async function payForDownload(prefill: { name?: string; dob?: string; ema
   try {
     localStorage.setItem(
       PENDING_KEY,
-      JSON.stringify({ orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature, name: prefill.name, at: Date.now() })
+      JSON.stringify({ orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature, name: prefill.name, identity: { name: prefill.name, dob: prefill.dob, phone: prefill.contact }, at: Date.now() })
     );
   } catch {
     /* ignore */
@@ -193,7 +195,8 @@ export async function payForDownload(prefill: { name?: string; dob?: string; ema
   try {
     return await verifyOnServer(
       { orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature },
-      prefill.name
+      prefill.name,
+      { name: prefill.name, dob: prefill.dob, phone: prefill.contact }
     );
   } catch (e) {
     throw new Error(
@@ -257,4 +260,25 @@ export async function downloadReceiptPdf(r: PaymentReceipt) {
   pdf.text("This is a computer generated receipt and does not need a signature.", 18, y);
   if (PAYMENT_CONFIG.supportEmail) pdf.text(`Support: ${PAYMENT_CONFIG.supportEmail}`, 18, y + 6);
   pdf.save(`receipt-${r.receiptNo}.pdf`);
+}
+
+/** Same rule as the server: nothing changed, or exactly one of name / date of birth / mobile changed. */
+export function sameIdentity(a?: Identity, b?: Identity): boolean {
+  if (!a || !b) return false;
+  const n = (v?: string) => (v || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const d = (v?: string) => (v || "").replace(/\D/g, "");
+  const ph = (v?: string) => (v || "").replace(/\D/g, "").slice(-10);
+  const pairs: [string, string][] = [
+    [n(a.name), n(b.name)],
+    [d(a.dob), d(b.dob)],
+    [ph(a.phone), ph(b.phone)],
+  ];
+  let match = 0;
+  let diff = 0;
+  for (const [x, y] of pairs) {
+    if (!x && !y) continue;
+    if (x && y && x === y) match++;
+    else diff++;
+  }
+  return diff === 0 || (diff === 1 && match >= 2);
 }

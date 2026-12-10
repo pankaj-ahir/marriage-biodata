@@ -9,7 +9,8 @@ import ExtraPhotosPreview from "./ExtraPhotosPreview";
 import PhotoLivePreview from "./PhotoLivePreview";
 import PaymentReceiptModal from "./PaymentReceiptModal";
 import { PAYMENT_CONFIG, formatInr, type PaymentReceipt } from "@/lib/paymentConfig";
-import { loadAccess, clearAccess, authorizeDownload, payForDownload, retryPendingVerification, PaymentCancelled } from "@/lib/payment/client";
+import { loadAccess, clearAccess, authorizeDownload, payForDownload, retryPendingVerification, sameIdentity, PaymentCancelled, type Identity } from "@/lib/payment/client";
+import { loadPaidSnapshot, savePaidSnapshot, clearPaidSnapshot } from "@/lib/paidSnapshot";
 import { translateKnown } from "@/lib/valueDictionary";
 import { transliterate, hasLatinWords } from "@/lib/transliterate";
 import { cn } from "@/lib/utils";
@@ -388,6 +389,8 @@ export default function BiodataForm() {
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
   const [accessExp, setAccessExp] = useState<number | null>(null); // end of the free-edit window
+  const [paidIdentity, setPaidIdentity] = useState<Identity | undefined>(undefined);
+  const [snapshotExists, setSnapshotExists] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const paid = accessExp !== null && accessExp > now;
 
@@ -396,18 +399,23 @@ export default function BiodataForm() {
     const a = loadAccess();
     if (a) {
       setAccessExp(a.exp);
+      setPaidIdentity(a.identity);
       setReceipt(a.receipt);
+      void loadPaidSnapshot().then((snap) => setSnapshotExists(!!snap));
     } else {
+      void clearPaidSnapshot(); // the free-edit window is over: nothing is kept
       // payment went through but verification was interrupted earlier: finish it now
       void retryPendingVerification().then((r) => {
         if (r) {
           setAccessExp(r.exp);
+          setPaidIdentity(r.identity);
           setReceipt(r.receipt);
           setShowReceipt(true);
         }
       });
     }
   }, []);
+
   useEffect(() => {
     if (accessExp === null) return;
     const id = window.setInterval(() => setNow(Date.now()), 15000);
@@ -959,6 +967,100 @@ export default function BiodataForm() {
     }
   };
 
+  // While the paid window is open, keep the paid biodata (and every edit of it) so that "Edit" can bring it back.
+  // A DIFFERENT biodata (a "New" one) is never saved over it.
+  useEffect(() => {
+    if (!PAYMENT_CONFIG.enabled || !paid || !hydrated || accessExp === null) return;
+    if (!sameIdentity(paidIdentity, currentIdentity())) return;
+    const tm = window.setTimeout(() => {
+      void savePaidSnapshot({
+        data,
+        personalFields,
+        familyFields,
+        contactFields,
+        exp: accessExp,
+        at: Date.now(),
+      }).then(() => setSnapshotExists(true));
+    }, 800);
+    return () => window.clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paid, hydrated, data, personalFields, familyFields, contactFields, accessExp, paidIdentity]);
+
+  // The window ended: Edit disappears and the stored biodata is deleted. Only "New" is left.
+  useEffect(() => {
+    if (accessExp === null) return;
+    const wait = Math.max(0, accessExp - Date.now());
+    const tm = window.setTimeout(() => {
+      clearAccess();
+      void clearPaidSnapshot();
+      setAccessExp(null);
+      setPaidIdentity(undefined);
+      setSnapshotExists(false);
+      setShowReceipt(false);
+    }, wait + 200);
+    return () => window.clearTimeout(tm);
+  }, [accessExp]);
+
+  const canEdit = PAYMENT_CONFIG.enabled && paid && snapshotExists;
+  const minutesLeft = accessExp !== null ? Math.max(1, Math.ceil((accessExp - now) / 60000)) : 0;
+
+  /** "New biodata": a clean form (a new biodata needs its own payment). */
+  const startNew = () => {
+    const hasData = !!(data.fullName?.trim() || getFields("contact").some((f) => f.key === "phone" && f.value));
+    if (
+      hasData &&
+      !window.confirm(
+        "Start a NEW biodata? Everything on the screen now will be cleared." +
+          (canEdit ? `\n\nYour paid biodata stays available under “Edit” for ${minutesLeft} more min.` : "")
+      )
+    ) {
+      return;
+    }
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      /* ignore */
+    }
+    void clearPhotos();
+    const lng = data.language as Language;
+    setData({
+      ...initialData,
+      language: lng,
+      templateId: data.templateId,
+      biodataTitle: t(lng, "defaultTitle") || initialData.biodataTitle,
+      mantra: t(lng, "defaultMantra") || initialData.mantra,
+    });
+    setPersonalFields(applyLangToFields(defaultPersonalFields(), lng));
+    setFamilyFields(applyLangToFields(defaultFamilyFields(), lng));
+    setContactFields(applyLangToFields(defaultContactFields(), lng));
+    setStep(0);
+    setShowPreview(false);
+    setShowReceipt(false);
+    setError("");
+    scrollToFormTop();
+  };
+
+  /** "Edit": bring back the biodata that was paid for (only while the 30-minute window is open). */
+  const editPaid = async () => {
+    const snap = await loadPaidSnapshot();
+    if (!snap) {
+      setSnapshotExists(false);
+      setError("The paid biodata is no longer available. Please create a new one.");
+      return;
+    }
+    const cur = data.fullName?.trim();
+    if (cur && cur !== snap.data.fullName && !window.confirm("Replace what is on the screen with your paid biodata?")) return;
+    setData(snap.data);
+    setPersonalFields(snap.personalFields);
+    setFamilyFields(snap.familyFields);
+    setContactFields(snap.contactFields);
+    setStep(0);
+    setShowPreview(false);
+    setShowReceipt(false);
+    setError("");
+    scrollToFormTop();
+  };
+
   /** Builds the clean PDF from the preview and saves it. */
   const generatePdf = async () => {
     const card =
@@ -999,6 +1101,7 @@ export default function BiodataForm() {
         contact: id.phone || undefined,
       });
       setAccessExp(access.exp);
+      setPaidIdentity(access.identity);
       setNow(Date.now());
       setReceipt(access.receipt);
       setShowReceipt(true); // receipt + "Download" button (a fresh tap works on every phone)
@@ -1019,6 +1122,7 @@ export default function BiodataForm() {
     const verdict = await authorizeDownload(stored, currentIdentity());
     if (verdict === "ok") {
       setAccessExp(stored!.exp);
+      setPaidIdentity(stored!.identity);
       setReceipt(stored!.receipt);
       await generatePdf();
       return;
@@ -1028,8 +1132,12 @@ export default function BiodataForm() {
       return;
     }
     // expired or a different biodata: a new payment is needed
-    clearAccess();
-    setAccessExp(null);
+    if (verdict === "expired") {
+      clearAccess();
+      void clearPaidSnapshot();
+      setAccessExp(null);
+      setSnapshotExists(false);
+    }
     const msg =
       verdict === "different_person"
         ? `This looks like a NEW biodata (name, date of birth or mobile changed). Your earlier payment covers only the same biodata for ${PAYMENT_CONFIG.accessMinutes} minutes.\n\nPay ${formatInr(PAYMENT_CONFIG.priceInr * 100)} to download this one?`
@@ -1071,6 +1179,26 @@ export default function BiodataForm() {
 
   return (
     <div ref={topRef} className="mx-auto w-full max-w-5xl min-w-0 scroll-mt-16 px-0 overflow-x-hidden">
+      {/* New / Edit: Edit shows only while the paid 30-minute window is open */}
+      <div className="mb-4 flex flex-wrap items-center justify-center gap-2.5">
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => void editPaid()}
+            className="inline-flex items-center gap-2 rounded-full bg-[#7a5c14] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1c1917]"
+          >
+            <span aria-hidden>✎</span> Edit my biodata
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{minutesLeft} min left</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={startNew}
+          className="inline-flex items-center gap-2 rounded-full border border-[#c4a35a] bg-white px-5 py-2.5 text-sm font-semibold text-[#7a5c14] shadow-sm transition hover:bg-[#faf6eb]"
+        >
+          <span aria-hidden>＋</span> New biodata
+        </button>
+      </div>
       {!showPreview && (
         <div className="mb-6 flex flex-wrap items-center justify-center gap-2 sm:mb-8">
           {STEP_KEYS.map((key, i) => (
