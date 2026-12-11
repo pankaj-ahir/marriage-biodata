@@ -4,6 +4,43 @@ import { PAYMENT_CONFIG, formatInr, type PaymentReceipt } from "@/lib/paymentCon
 
 const STORE_KEY = "fbm-pdf-access";
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export class NetworkProblem extends Error {
+  constructor() {
+    super("Network problem. Please check your internet connection and try again.");
+  }
+}
+
+/**
+ * fetch() that survives bad mobile networks. Safari shows "Load failed" and Chrome "Failed to fetch" when the
+ * connection drops (very common right after coming back from a UPI app), so network errors, timeouts and
+ * 502/503/504 are retried with a growing pause. Real answers (200, 400, 402 ...) are returned at once.
+ */
+export async function apiFetch(url: string, init: RequestInit, opts: { retries?: number; timeoutMs?: number } = {}): Promise<Response> {
+  const retries = opts.retries ?? 3;
+  const timeoutMs = opts.timeoutMs ?? 20000;
+  for (let i = 0; i <= retries; i++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.status >= 502 && res.status <= 504 && i < retries) {
+        await sleep(800 * 2 ** i);
+        continue;
+      }
+      return res;
+    } catch {
+      clearTimeout(timer);
+      if (i === retries) break;
+      await sleep(800 * 2 ** i);
+    }
+  }
+  throw new NetworkProblem();
+}
+
+
 export interface StoredAccess {
   token: string;
   exp: number;
@@ -58,11 +95,11 @@ export type AuthResult = "ok" | "expired" | "different_person" | "error";
 export async function authorizeDownload(a: StoredAccess | null, identity: Identity): Promise<AuthResult> {
   if (!a) return "expired";
   try {
-    const res = await fetch("/api/payment/authorize", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: a.token, identity }),
-    });
+    const res = await apiFetch(
+      "/api/payment/authorize",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: a.token, identity }) },
+      { retries: 3 }
+    );
     if (res.ok) return "ok";
     const j = await res.json().catch(() => ({}));
     return j?.reason === "different_person" ? "different_person" : "expired";
@@ -113,14 +150,50 @@ export class PaymentCancelled extends Error {
 
 const PENDING_KEY = "fbm-pay-pending";
 
+interface PendingPayment {
+  orderId: string;
+  paymentId: string;
+  signature: string;
+  name?: string;
+  identity?: Identity;
+  at: number;
+}
+
+/** Money was taken but we could not confirm it yet (e.g. the network dropped): kept for 24 hours. */
+export function getPendingPayment(): PendingPayment | null {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as PendingPayment;
+    if (!p?.paymentId || Date.now() - p.at > 24 * 3600 * 1000) {
+      localStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+/** The payment was taken but confirming it failed: it is NOT lost, it is confirmed again later. */
+export class PendingVerification extends Error {
+  constructor(public paymentId: string, reason: string) {
+    super(reason);
+  }
+}
+
 async function verifyOnServer(p: { orderId: string; paymentId: string; signature: string }, name?: string, identity?: Identity): Promise<StoredAccess> {
-  const verifyRes = await fetch("/api/payment/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(p),
-  });
+  const verifyRes = await apiFetch(
+    "/api/payment/verify",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) },
+    { retries: 5, timeoutMs: 25000 }
+  );
   const v = await verifyRes.json().catch(() => ({}));
-  if (!verifyRes.ok) throw new Error(v?.error || "Verification failed");
+  if (!verifyRes.ok) {
+    const e = new Error(v?.error || "Verification failed") as Error & { status?: number };
+    e.status = verifyRes.status;
+    throw e;
+  }
   const receipt: PaymentReceipt = { ...v.receipt, name: name || undefined };
   const access: StoredAccess = { token: v.token, exp: v.exp, receipt, identity };
   saveAccess(access);
@@ -132,19 +205,25 @@ async function verifyOnServer(p: { orderId: string; paymentId: string; signature
   return access;
 }
 
-/** Money was taken but verification could not finish (network): try again on the next visit. */
-export async function retryPendingVerification(): Promise<StoredAccess | null> {
+export type PendingResult = { status: "none" } | { status: "ok"; access: StoredAccess } | { status: "failed"; message: string; paymentId: string };
+
+/** Confirms a payment that was taken earlier but not yet confirmed. Safe to call again and again. */
+export async function confirmPendingPayment(): Promise<PendingResult> {
+  const p = getPendingPayment();
+  if (!p) return { status: "none" };
   try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as { orderId: string; paymentId: string; signature: string; name?: string; identity?: Identity; at: number };
-    if (Date.now() - p.at > 30 * 60 * 1000) {
-      localStorage.removeItem(PENDING_KEY);
-      return null;
+    return { status: "ok", access: await verifyOnServer(p, p.name, p.identity) };
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    // a final "no" from the server (window ended / does not match): stop retrying
+    if (status === 410 || status === 400) {
+      try {
+        localStorage.removeItem(PENDING_KEY);
+      } catch {
+        /* ignore */
+      }
     }
-    return await verifyOnServer(p, p.name, p.identity);
-  } catch {
-    return null;
+    return { status: "failed", message: e instanceof Error ? e.message : "Verification failed", paymentId: p.paymentId };
   }
 }
 
@@ -155,11 +234,15 @@ export async function retryPendingVerification(): Promise<StoredAccess | null> {
 export async function payForDownload(prefill: { name?: string; dob?: string; email?: string; contact?: string }): Promise<StoredAccess> {
   await loadCheckoutScript();
 
-  const orderRes = await fetch("/api/payment/create-order", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: prefill.name, dob: prefill.dob, email: prefill.email, phone: prefill.contact }),
-  });
+  const orderRes = await apiFetch(
+    "/api/payment/create-order",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: prefill.name, dob: prefill.dob, email: prefill.email, phone: prefill.contact }),
+    },
+    { retries: 2 }
+  );
   const order = await orderRes.json().catch(() => ({}));
   if (!orderRes.ok) throw new Error(order?.error || "Could not start the payment");
 
@@ -199,9 +282,17 @@ export async function payForDownload(prefill: { name?: string; dob?: string; ema
       { name: prefill.name, dob: prefill.dob, phone: prefill.contact }
     );
   } catch (e) {
-    throw new Error(
-      `${e instanceof Error ? e.message : "Verification failed"}. If money was deducted, reopen this page — it will be re-checked automatically — or contact support with payment ID ${paid.razorpay_payment_id}.`
-    );
+    const status = (e as { status?: number }).status;
+    if (status === 410 || status === 400) {
+      try {
+        localStorage.removeItem(PENDING_KEY);
+      } catch {
+        /* ignore */
+      }
+      throw new Error(e instanceof Error ? e.message : "Verification failed");
+    }
+    // Network trouble: the money is safe, the payment stays saved and is confirmed again automatically
+    throw new PendingVerification(paid.razorpay_payment_id, e instanceof Error ? e.message : "Verification failed");
   }
 }
 

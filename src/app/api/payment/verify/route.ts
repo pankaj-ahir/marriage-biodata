@@ -14,6 +14,7 @@ interface RzpPayment {
   email?: string;
   contact?: string;
   created_at?: number;
+  notes?: unknown;
 }
 
 /**
@@ -34,11 +35,15 @@ export async function POST(req: NextRequest) {
 
     const c = serverConfig();
     const expected = Math.round(c.priceInr * 100);
-    let payment = await razorpay<RzpPayment>(`/v1/payments/${encodeURIComponent(paymentId)}`);
+    const [first, order] = await Promise.all([
+      razorpay<RzpPayment>(`/v1/payments/${encodeURIComponent(paymentId)}`),
+      razorpay<{ notes?: Record<string, string> | []; }>(`/v1/orders/${encodeURIComponent(orderId)}`),
+    ]);
+    let payment = first;
     if (payment.order_id !== orderId || payment.amount !== expected) {
       return NextResponse.json({ error: "Payment does not match the order" }, { status: 400 });
     }
-    // If the account is not on automatic capture, capture it now
+    // If the account is not on automatic capture, capture it now (a second call finds it already captured)
     if (payment.status === "authorized") {
       payment = await razorpay<RzpPayment>(`/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
         method: "POST",
@@ -47,6 +52,32 @@ export async function POST(req: NextRequest) {
     }
     if (payment.status !== "captured") {
       return NextResponse.json({ error: `Payment is ${payment.status}, not completed` }, { status: 402 });
+    }
+
+    // ONE claim per payment: the first successful verification writes claimed_at into the payment notes
+    // (Razorpay is our database). Later calls with the same signature get the SAME window, never a new one,
+    // so a saved payment id + signature cannot be replayed for more free time.
+    const pnotes = ((payment as { notes?: unknown }).notes && !Array.isArray((payment as { notes?: unknown }).notes)
+      ? (payment as { notes: Record<string, string> }).notes
+      : {}) as Record<string, string>;
+    let claimedAt = Number(pnotes.claimed_at) || 0;
+    if (!claimedAt) {
+      claimedAt = Date.now();
+      try {
+        await razorpay(`/v1/payments/${encodeURIComponent(paymentId)}`, {
+          method: "PATCH",
+          body: { notes: { ...pnotes, claimed_at: String(claimedAt) } },
+        });
+      } catch (e) {
+        console.error("Could not mark the payment as claimed", e);
+      }
+    }
+    const exp = claimedAt + c.accessMinutes * 60 * 1000;
+    if (exp < Date.now()) {
+      return NextResponse.json(
+        { error: "The free-edit window of this payment has already ended. Please make a new payment." },
+        { status: 410 }
+      );
     }
 
     const paidAt = (payment.created_at ? payment.created_at * 1000 : Date.now()) || Date.now();
@@ -63,10 +94,7 @@ export async function POST(req: NextRequest) {
       email: payment.email,
       contact: payment.contact,
     };
-    // the fingerprint was stored on the order by OUR server when the order was created
-    const order = await razorpay<{ notes?: Record<string, string> }>(`/v1/orders/${encodeURIComponent(orderId)}`);
-    const fp = typeof order.notes?.fp === "string" ? order.notes.fp : "";
-    const exp = Date.now() + c.accessMinutes * 60 * 1000;
+    const fp = typeof (order.notes as Record<string, string> | undefined)?.fp === "string" ? (order.notes as Record<string, string>).fp : "";
     const token = signToken({ p: paymentId, o: orderId, a: payment.amount, exp, f: fp });
     return NextResponse.json({ ok: true, token, exp, receipt });
   } catch (e) {

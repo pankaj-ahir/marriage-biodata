@@ -9,7 +9,7 @@ import ExtraPhotosPreview from "./ExtraPhotosPreview";
 import PhotoLivePreview from "./PhotoLivePreview";
 import PaymentReceiptModal from "./PaymentReceiptModal";
 import { PAYMENT_CONFIG, formatInr, type PaymentReceipt } from "@/lib/paymentConfig";
-import { loadAccess, clearAccess, authorizeDownload, payForDownload, retryPendingVerification, sameIdentity, PaymentCancelled, type Identity } from "@/lib/payment/client";
+import { loadAccess, clearAccess, authorizeDownload, payForDownload, confirmPendingPayment, getPendingPayment, PendingVerification, NetworkProblem, sameIdentity, PaymentCancelled, type StoredAccess, type Identity } from "@/lib/payment/client";
 import { loadPaidSnapshot, savePaidSnapshot, clearPaidSnapshot } from "@/lib/paidSnapshot";
 import { translateKnown } from "@/lib/valueDictionary";
 import { transliterate, hasLatinWords } from "@/lib/transliterate";
@@ -391,6 +391,8 @@ export default function BiodataForm() {
   const [accessExp, setAccessExp] = useState<number | null>(null); // end of the free-edit window
   const [paidIdentity, setPaidIdentity] = useState<Identity | undefined>(undefined);
   const [snapshotExists, setSnapshotExists] = useState(false);
+  const [pendingId, setPendingId] = useState<string | null>(null); // paid, but not confirmed yet
+  const [confirming, setConfirming] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const paid = accessExp !== null && accessExp > now;
 
@@ -404,15 +406,12 @@ export default function BiodataForm() {
       void loadPaidSnapshot().then((snap) => setSnapshotExists(!!snap));
     } else {
       void clearPaidSnapshot(); // the free-edit window is over: nothing is kept
-      // payment went through but verification was interrupted earlier: finish it now
-      void retryPendingVerification().then((r) => {
-        if (r) {
-          setAccessExp(r.exp);
-          setPaidIdentity(r.identity);
-          setReceipt(r.receipt);
-          setShowReceipt(true);
-        }
-      });
+      // payment went through but confirming it was interrupted earlier: finish it now
+      const pend = getPendingPayment();
+      if (pend) {
+        setPendingId(pend.paymentId);
+        void confirmPending(true);
+      }
     }
   }, []);
 
@@ -967,6 +966,56 @@ export default function BiodataForm() {
     }
   };
 
+  /** Applies a verified payment (new or recovered) to the screen. */
+  const applyAccess = (a: StoredAccess) => {
+    setAccessExp(a.exp);
+    setPaidIdentity(a.identity);
+    setNow(Date.now());
+    setReceipt(a.receipt);
+    setPendingId(null);
+  };
+
+  /** Confirms a payment that was taken but not confirmed yet (network dropped, app switch ...). */
+  const confirmPending = async (silent = false): Promise<boolean> => {
+    if (confirming || !getPendingPayment()) return false;
+    setConfirming(true);
+    try {
+      const r = await confirmPendingPayment();
+      if (r.status === "ok") {
+        applyAccess(r.access);
+        setError("");
+        setShowReceipt(true);
+        return true;
+      }
+      if (r.status === "failed") {
+        setPendingId(getPendingPayment()?.paymentId ?? null);
+        if (!silent) {
+          setError(`We could not confirm payment ${r.paymentId} yet: ${r.message}. Your money is safe. Tap “Confirm payment” again in a moment.`);
+        }
+      } else {
+        setPendingId(null);
+      }
+      return false;
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  // Coming back from a UPI app / getting the internet back: confirm any waiting payment right away
+  useEffect(() => {
+    if (!PAYMENT_CONFIG.enabled) return;
+    const retry = () => {
+      if (document.visibilityState === "visible" && getPendingPayment()) void confirmPending(true);
+    };
+    document.addEventListener("visibilitychange", retry);
+    window.addEventListener("online", retry);
+    return () => {
+      document.removeEventListener("visibilitychange", retry);
+      window.removeEventListener("online", retry);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirming]);
+
   // While the paid window is open, keep the paid biodata (and every edit of it) so that "Edit" can bring it back.
   // A DIFFERENT biodata (a "New" one) is never saved over it.
   useEffect(() => {
@@ -1100,14 +1149,21 @@ export default function BiodataForm() {
         email: emailRow?.value || undefined,
         contact: id.phone || undefined,
       });
-      setAccessExp(access.exp);
-      setPaidIdentity(access.identity);
-      setNow(Date.now());
-      setReceipt(access.receipt);
+      applyAccess(access);
       setShowReceipt(true); // receipt + "Download" button (a fresh tap works on every phone)
     } catch (err) {
-      if (!(err instanceof PaymentCancelled)) setError(err instanceof Error ? err.message : "Payment failed");
-      else setError("Payment was cancelled, so the PDF was not downloaded.");
+      if (err instanceof PaymentCancelled) {
+        setError("Payment was cancelled, so the PDF was not downloaded.");
+      } else if (err instanceof PendingVerification) {
+        // the money was taken: never ask for a second payment, just confirm this one
+        setPendingId(err.paymentId);
+        setError("Payment received. Confirming it… if this takes long, tap “Confirm payment”.");
+        void confirmPending(true);
+      } else if (err instanceof NetworkProblem) {
+        setError(err.message);
+      } else {
+        setError(err instanceof Error ? err.message : "Payment failed");
+      }
     } finally {
       setPaying(false);
     }
@@ -1128,7 +1184,7 @@ export default function BiodataForm() {
       return;
     }
     if (verdict === "error") {
-      setError("Could not check your payment (no internet?). Please try again.");
+      setError("Could not reach the server to check your payment. Please check your internet and tap Download again.");
       return;
     }
     // expired or a different biodata: a new payment is needed
@@ -1154,6 +1210,11 @@ export default function BiodataForm() {
     }
     if (!PAYMENT_CONFIG.enabled) {
       await generatePdf();
+      return;
+    }
+    if (getPendingPayment()) {
+      // already paid, only the confirmation is missing: do NOT charge again
+      if (!(await confirmPending())) return;
       return;
     }
     if (loadAccess()) {
@@ -1612,6 +1673,20 @@ export default function BiodataForm() {
               One-time payment of {formatInr(PAYMENT_CONFIG.priceInr * 100)} (UPI, cards, net banking). After paying you can edit and
               re-download the SAME biodata free for {PAYMENT_CONFIG.accessMinutes} minutes.
             </p>
+          )}
+          {PAYMENT_CONFIG.enabled && pendingId && (
+            <div className="mx-auto max-w-md rounded-xl border border-amber-300 bg-amber-50 p-3 text-center text-sm text-amber-900">
+              <p className="font-semibold">Payment received — confirming…</p>
+              <p className="mt-0.5 text-xs">Payment ID: {pendingId}. You will NOT be charged again.</p>
+              <button
+                type="button"
+                onClick={() => void confirmPending()}
+                disabled={confirming}
+                className="mt-2 rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+              >
+                {confirming ? "Confirming…" : "Confirm payment"}
+              </button>
+            </div>
           )}
           {PAYMENT_CONFIG.enabled && paid && accessExp !== null && (
             <p className="text-center text-xs font-medium text-green-700">

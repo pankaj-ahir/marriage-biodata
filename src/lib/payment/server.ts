@@ -28,22 +28,44 @@ export function isConfigured(): boolean {
   return !!(c.keyId && c.keySecret);
 }
 
+/**
+ * Calls the Razorpay REST API. Every call has a timeout and is retried once on a network error / 5xx,
+ * so one slow moment does not fail a customer's payment.
+ */
 export async function razorpay<T = Record<string, unknown>>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const c = serverConfig();
-  const res = await fetch(`${c.apiBase}${path}`, {
-    method: init?.method || "GET",
-    headers: {
-      Authorization: "Basic " + Buffer.from(`${c.keyId}:${c.keySecret}`).toString("base64"),
-      "Content-Type": "application/json",
-    },
-    body: init?.body ? JSON.stringify(init.body) : undefined,
-    cache: "no-store",
-  });
-  const json = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
-  if (!res.ok) {
-    throw new Error(json?.error?.description || `Razorpay error ${res.status}`);
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${c.apiBase}${path}`, {
+        method: init?.method || "GET",
+        headers: {
+          Authorization: "Basic " + Buffer.from(`${c.keyId}:${c.keySecret}`).toString("base64"),
+          "Content-Type": "application/json",
+        },
+        body: init?.body ? JSON.stringify(init.body) : undefined,
+        cache: "no-store",
+        signal: AbortSignal.timeout(7000),
+      });
+      const json = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
+      if (res.status >= 500 && attempt === 0) {
+        lastErr = new Error(`Razorpay error ${res.status}`);
+        continue;
+      }
+      if (!res.ok) throw new RazorpayHttpError(json?.error?.description || `Razorpay error ${res.status}`, res.status);
+      return json;
+    } catch (e) {
+      if (e instanceof RazorpayHttpError) throw e; // a real answer from Razorpay (4xx): do not retry
+      lastErr = e;
+    }
   }
-  return json;
+  throw lastErr instanceof Error ? lastErr : new Error("Could not reach Razorpay");
+}
+
+export class RazorpayHttpError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
 }
 
 const safeEqual = (a: string, b: string) => {
