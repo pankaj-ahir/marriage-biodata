@@ -18,10 +18,10 @@ export default function Header() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-  src="/logo-marks.webp"
+  src="/logo.webp"
   alt=""
-  width={169}
-  height={112}
+  width={973}
+  height={708}
   fetchPriority="high"
   decoding="async"
   className="site-logo"

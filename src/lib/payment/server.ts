@@ -17,7 +17,7 @@ export function serverConfig() {
     tokenSecret: process.env.PAYMENT_TOKEN_SECRET || process.env.RAZORPAY_KEY_SECRET || "",
     /** price in rupees – always read on the server so the browser cannot change it */
     priceInr: readNum(process.env.PDF_PRICE_INR || process.env.NEXT_PUBLIC_PDF_PRICE_INR, PAYMENT_DEFAULTS.priceInr),
-    accessMinutes: readNum(process.env.NEXT_PUBLIC_ACCESS_MINUTES, PAYMENT_DEFAULTS.accessMinutes),
+    accessMinutes: 30, // fixed policy: same paid biodata can be edited/downloaded for 30 minutes only
     itemName: process.env.NEXT_PUBLIC_PAYMENT_ITEM_NAME || PAYMENT_DEFAULTS.itemName,
     enabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED !== "false",
   };

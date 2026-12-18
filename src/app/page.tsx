@@ -541,10 +541,10 @@ export default function Home() {
             <div className="inline-block rounded-2xl bg-[#faf8f5] p-3 shadow-lg shadow-black/30">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/logo-sm.webp"
+                src="/logo.webp"
                 alt="Marriage Biodata logo"
-                width={486}
-                height={354}
+                width={973}
+                height={708}
                 loading="lazy"
                 decoding="async"
                 className="h-auto w-36"

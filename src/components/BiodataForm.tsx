@@ -973,6 +973,20 @@ export default function BiodataForm() {
     setNow(Date.now());
     setReceipt(a.receipt);
     setPendingId(null);
+
+    // Persist the exact biodata that was paid for immediately, not only after the
+    // debounced autosave effect. This protects the edit copy if the customer closes
+    // the tab straight after payment/download.
+    if (a.exp > Date.now() && sameIdentity(a.identity, currentIdentity())) {
+      void savePaidSnapshot({
+        data: { ...buildDataFromFields(), templateId: data.templateId },
+        personalFields,
+        familyFields,
+        contactFields,
+        exp: a.exp,
+        at: Date.now(),
+      }).then(() => setSnapshotExists(true));
+    }
   };
 
   /** Confirms a payment that was taken but not confirmed yet (network dropped, app switch ...). */
@@ -1252,13 +1266,15 @@ export default function BiodataForm() {
             <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{minutesLeft} min left</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={startNew}
-          className="inline-flex items-center gap-2 rounded-full border border-[#c4a35a] bg-white px-5 py-2.5 text-sm font-semibold text-[#7a5c14] shadow-sm transition hover:bg-[#faf6eb]"
-        >
-          <span aria-hidden>＋</span> New biodata
-        </button>
+        {!canEdit && (
+          <button
+            type="button"
+            onClick={startNew}
+            className="inline-flex items-center gap-2 rounded-full border border-[#c4a35a] bg-white px-5 py-2.5 text-sm font-semibold text-[#7a5c14] shadow-sm transition hover:bg-[#faf6eb]"
+          >
+            <span aria-hidden>＋</span> New biodata
+          </button>
+        )}
       </div>
       {!showPreview && (
         <div className="mb-6 flex flex-wrap items-center justify-center gap-2 sm:mb-8">
@@ -1690,7 +1706,7 @@ export default function BiodataForm() {
           )}
           {PAYMENT_CONFIG.enabled && paid && accessExp !== null && (
             <p className="text-center text-xs font-medium text-green-700">
-              Paid ✓ — free edits and downloads for {Math.max(1, Math.ceil((accessExp - now) / 60000))} more min (same name, date of birth and mobile).
+              Paid ✓ — you can edit and download this same biodata for {Math.max(1, Math.ceil((accessExp - now) / 60000))} more min. A new biodata requires a separate payment after this window ends.
             </p>
           )}
           {showReceipt && receipt && (
@@ -1795,7 +1811,8 @@ export default function BiodataForm() {
                 </button>
               ))}
             </div>
-            <div className="mt-5 flex justify-end">
+            <div className="mt-5 flex items-center justify-between">
+              <span className="text-xs text-stone-400">{GOD_IMAGES.length} icons available</span>
               <button
                 type="button"
                 onClick={() => setShowGodModal(false)}

@@ -1,0 +1,7 @@
+RELIGIOUS ICON GALLERY UPDATE
+============================
+The God Image picker now contains exactly 69 supplied PNG icons from god-icon-51.zip.
+The old 42-entry mixed SVG picker list was replaced, so old duplicate picker choices are not shown.
+Legacy SVG files remain in public/gods and public/religious-icons to keep previously saved biodata
+that references older image paths working. These legacy assets are not additional picker choices.
+All 69 imported images are stored under public/gods/gallery/ and use a consistent transparent square canvas.
