@@ -2,7 +2,7 @@
  * Form structure: which fields each step has by default ("main") and which can be added
  * from "Add more details (optional)", grouped.
  */
-export type Section = "personal" | "family" | "contact";
+export type Section = "personal" | "education" | "family" | "contact";
 
 export interface FieldDef {
   key: string;
@@ -51,6 +51,18 @@ export const MAIN_FIELDS: Record<Section, FieldDef[]> = {
     T("subCaste", "Sub-Caste"),
     T("motherTongue", "Mother Tongue", { placeholder: "e.g. Gujarati" }),
   ],
+  education: [
+    T("education", "Highest Education", { placeholder: "e.g. B.Tech Computer Science" }),
+    T("degreeName", "Degree Name"),
+    T("college", "College / University"),
+    T("additionalQualification", "Additional Qualification"),
+    T("occupation", "Occupation", { placeholder: "e.g. Software Engineer" }),
+    T("jobTitle", "Job Title / Designation"),
+    T("companyName", "Company Name"),
+    T("employmentType", "Employment Type", { placeholder: "e.g. Private / Government / Business" }),
+    T("workingLocation", "Working Location"),
+    T("annualIncome", "Annual Income"),
+  ],
   family: [
     T("familyType", "Family Type", { type: "select", options: FAMILY_TYPE_OPTIONS }),
     T("familyStatus", "Family Status", { type: "select", options: FAMILY_STATUS_OPTIONS }),
@@ -91,22 +103,20 @@ export const OPTIONAL_GROUPS: Record<Section, FieldGroup[]> = {
       T("kundliAvailable", "Kundli Available", { type: "select", options: YES_NO }),
       T("horoscopeDetails", "Horoscope Details", { type: "textarea" }),
     ] },
-    { id: "education", fields: [
-      T("education", "Highest Education", { placeholder: "e.g. B.Tech Computer Science" }), T("degreeName", "Degree Name"),
-      T("college", "College / University"), T("additionalQualification", "Additional Qualification"),
-      T("otherEducation", "Other Education Details", { type: "textarea" }),
-    ] },
-    { id: "career", fields: [
-      T("occupation", "Occupation", { placeholder: "e.g. Software Engineer" }), T("jobTitle", "Job Title / Designation"),
-      T("companyName", "Company Name"), T("employmentType", "Employment Type", { placeholder: "e.g. Private / Government / Business" }),
-      T("workingLocation", "Working Location"), T("annualIncome", "Annual Income"), T("monthlyIncome", "Monthly Income"),
-      T("businessDetails", "Business Details", { type: "textarea" }),
-    ] },
     { id: "lifestyle", fields: [
       T("diet", "Diet", { placeholder: "e.g. Vegetarian" }), T("smoking", "Smoking Habits"), T("drinking", "Drinking Habits"),
       T("hobbies", "Hobbies"), T("interests", "Interests"), T("languagesKnown", "Languages Known"), T("personality", "Personality"),
     ] },
     { id: "about", fields: [T("aboutMe", "About Me", { type: "textarea", placeholder: "A few lines about yourself" })] },
+  ],
+  education: [
+    { id: "education", fields: [
+      T("otherEducation", "Other Education Details", { type: "textarea" }),
+    ] },
+    { id: "career", fields: [
+      T("monthlyIncome", "Monthly Income"),
+      T("businessDetails", "Business Details", { type: "textarea" }),
+    ] },
   ],
   family: [
     { id: "father", fields: [T("fatherDesignation", "Father's Designation"), T("fatherBusiness", "Father's Business Details")] },

@@ -44,24 +44,27 @@ type SessionSnapshot = {
   data: BiodataFormData;
   step: number;
   personalFields: FormFieldRow[];
+  educationFields: FormFieldRow[];
   familyFields: FormFieldRow[];
   contactFields: FormFieldRow[];
   showPreview: boolean;
 };
 
-const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours draft retention
 
 function loadSession(): SessionSnapshot | null {
   if (typeof window === "undefined") return null;
-  // sessionStorage first, localStorage as backup (mobile browsers often discard
-  // the tab/session when you take a screenshot, switch apps or low memory)
-  for (const store of [() => sessionStorage]) {
+  // localStorage: survives reload + browser close (12h). New blank only after expiry.
+  for (const store of [() => localStorage, () => sessionStorage]) {
     try {
       const raw = store().getItem(SESSION_KEY);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as SessionSnapshot & { savedAt?: number };
       if (!parsed || typeof parsed !== "object") continue;
-      if (parsed.savedAt && Date.now() - parsed.savedAt > SESSION_MAX_AGE_MS) continue;
+      if (parsed.savedAt && Date.now() - parsed.savedAt > SESSION_MAX_AGE_MS) {
+        try { store().removeItem(SESSION_KEY); } catch { /* ignore */ }
+        continue;
+      }
       return parsed;
     } catch {
       /* try next */
@@ -80,9 +83,14 @@ function saveSession(snap: SessionSnapshot) {
   };
   const json = JSON.stringify(light);
   try {
-    sessionStorage.setItem(SESSION_KEY, json);
+    localStorage.setItem(SESSION_KEY, json);
   } catch {
     /* quota / private mode */
+  }
+  try {
+    sessionStorage.setItem(SESSION_KEY, json);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -107,6 +115,7 @@ function rowFromDef(d: FieldDef, section: FormFieldRow["section"]): FormFieldRow
 }
 
 const defaultPersonalFields = (): FormFieldRow[] => MAIN_FIELDS.personal.map((d) => rowFromDef(d, "personal"));
+const defaultEducationFields = (): FormFieldRow[] => MAIN_FIELDS.education.map((d) => rowFromDef(d, "education"));
 const defaultFamilyFields = (): FormFieldRow[] => MAIN_FIELDS.family.map((d) => rowFromDef(d, "family"));
 const defaultContactFields = (): FormFieldRow[] => MAIN_FIELDS.contact.map((d) => rowFromDef(d, "contact"));
 
@@ -144,7 +153,7 @@ const initialData: BiodataFormData = {
   customFields: [],
 };
 
-const STEP_KEYS = ["stepInfo", "stepFamily", "stepContact"] as const;
+const STEP_KEYS = ["stepInfo", "stepEducation", "stepFamily", "stepContact"] as const;
 
 /** Data keys that are backed by a form row (see the default field lists) */
 const ROW_DATA_KEYS = [
@@ -172,6 +181,8 @@ function FieldRow({
   selectText = "Select",
   language = "en",
   onTranslateValue,
+  fieldError,
+  onValidate,
 }: {
   field: FormFieldRow;
   onChange: (id: string, patch: Partial<FormFieldRow>) => void;
@@ -183,6 +194,8 @@ function FieldRow({
   selectText?: string;
   language?: Language;
   onTranslateValue?: (id: string, value: string, src?: string) => void;
+  fieldError?: string;
+  onValidate?: (id: string, message: string | null) => void;
 }) {
   const [editingLabel, setEditingLabel] = useState(false);
 
@@ -266,10 +279,19 @@ function FieldRow({
           {field.type === "select" ? (
             <select
               aria-label={field.label}
-              className={cn(fieldClass, "pr-8")}
+              className={cn(fieldClass, "pr-8", fieldError && "border-red-400")}
               value={canonicalOption(field.value)}
               data-field-key={field.key}
               onChange={(e) => onChange(field.id, { value: e.target.value })}
+              onBlur={() => {
+                if (!onValidate) return;
+                const isReq = !!(field.required || field.key === "fullName");
+                if (field.include && isReq && !(field.value || "").trim()) {
+                  onValidate(field.id, `${field.label} is required`);
+                } else {
+                  onValidate(field.id, null);
+                }
+              }}
             >
               <option value="">{selectText}</option>
               {(field.options || []).map((o) => (
@@ -304,7 +326,17 @@ function FieldRow({
               value={field.value}
               data-field-key={field.key}
               onChange={(e) => onChange(field.id, { value: field.type === "date" ? e.target.value : sanitizeValue(field.key, e.target.value) })}
-              onBlur={() => void tryAutoTranslate()}
+              onBlur={() => {
+                void tryAutoTranslate();
+                if (!onValidate) return;
+                const isReq = !!(field.required || field.key === "fullName");
+                if (field.include && isReq && !(field.value || "").trim()) {
+                  onValidate(field.id, `${field.label} is required`);
+                  return;
+                }
+                const fmt = validateValue(field.key, field.value, field.label);
+                onValidate(field.id, fmt || null);
+              }}
               placeholder={field.placeholder}
               autoComplete={field.key === "fullName" ? "name" : "off"}
             />
@@ -352,6 +384,11 @@ function FieldRow({
           )}
         </div>
       </div>
+      {fieldError ? (
+        <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
+          {fieldError}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -361,8 +398,10 @@ export default function BiodataForm() {
   const [data, setData] = useState<BiodataFormData>(initialData);
   const [step, setStep] = useState(0);
   const [personalFields, setPersonalFields] = useState<FormFieldRow[]>(defaultPersonalFields);
+  const [educationFields, setEducationFields] = useState<FormFieldRow[]>(defaultEducationFields);
   const [familyFields, setFamilyFields] = useState<FormFieldRow[]>(defaultFamilyFields);
   const [contactFields, setContactFields] = useState<FormFieldRow[]>(defaultContactFields);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [showGodModal, setShowGodModal] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -489,6 +528,7 @@ export default function BiodataForm() {
         return list;
       };
       setPersonalFields(withDefaults(s.personalFields, defaultPersonalFields()));
+      setEducationFields(withDefaults(s.educationFields || [], defaultEducationFields()));
       setFamilyFields(withDefaults(s.familyFields, defaultFamilyFields()));
       setContactFields(withDefaults(s.contactFields, defaultContactFields()));
       // A template picked on /templates opens the form (not a stale preview of the old design)
@@ -498,18 +538,14 @@ export default function BiodataForm() {
       setData((prev) => ({ ...prev, templateId: preferred! }));
     }
     setHydrated(true);
-    // Old versions kept a copy of the draft in localStorage -> never reuse it in a new tab
-    try {
-      localStorage.removeItem(SESSION_KEY);
-    } catch {
-      /* ignore */
-    }
+    // Keep draft in localStorage (12h) so reload + browser close still restore data.
+    // Do NOT clear storage after load — saveSession will refresh it on every change.
     if (!s) {
-      // Brand-new tab / visit: no previous data, no previous photos
+      // No saved draft: empty form, clear any leftover photos
       void clearPhotos().finally(() => setPhotosReady(true));
       return;
     }
-    // Same tab (reload / app switch): restore photos (stored separately in IndexedDB)
+    // Restore photos from IndexedDB (too large for localStorage)
     void loadPhotos().then((photos) => {
       if (photos.length) {
         setData((prev) =>
@@ -553,11 +589,12 @@ export default function BiodataForm() {
       data,
       step,
       personalFields,
+      educationFields,
       familyFields,
       contactFields,
       showPreview,
     });
-  }, [hydrated, data, step, personalFields, familyFields, contactFields, showPreview]);
+  }, [hydrated, data, step, personalFields, educationFields, familyFields, contactFields, showPreview]);
 
   // Persist photos to IndexedDB (only after restore finished, so we never overwrite with empty)
   useEffect(() => {
@@ -567,7 +604,7 @@ export default function BiodataForm() {
 
   // Flush latest draft immediately when the page is hidden/closed (screenshot, app switch, reload)
   const latestRef = useRef<SessionSnapshot | null>(null);
-  latestRef.current = { data, step, personalFields, familyFields, contactFields, showPreview };
+  latestRef.current = { data, step, personalFields, educationFields, familyFields, contactFields, showPreview };
   useEffect(() => {
     if (!hydrated) return;
     const flush = () => {
@@ -645,7 +682,7 @@ export default function BiodataForm() {
       // Values that the dictionary cannot convert are converted by sound (names, places ...)
       const pending: { id: string; src: string; current: string }[] = [];
       if (next !== "en") {
-        for (const f of [...personalFields, ...familyFields, ...contactFields]) {
+        for (const f of [...personalFields, ...educationFields, ...familyFields, ...contactFields]) {
           if (SKIP_TRANSLATE_KEYS.has(f.key) || f.type === "date" || f.type === "select") continue;
           const src = sourceOf(f).trim();
           if (!src) continue;
@@ -659,6 +696,7 @@ export default function BiodataForm() {
       }
 
       setPersonalFields((prev) => convertFields(prev, next));
+      setEducationFields((prev) => convertFields(prev, next));
       setFamilyFields((prev) => convertFields(prev, next));
       setContactFields((prev) => convertFields(prev, next));
 
@@ -672,6 +710,7 @@ export default function BiodataForm() {
                 : f
             );
           setPersonalFields(apply);
+          setEducationFields(apply);
           setFamilyFields(apply);
           setContactFields(apply);
         });
@@ -695,12 +734,13 @@ export default function BiodataForm() {
         };
       });
     },
-    [convertFields, data.language, personalFields, familyFields, contactFields]
+    [convertFields, data.language, personalFields, educationFields, familyFields, contactFields]
   );
 
   // Keep labels in sync on first mount for default language
   useEffect(() => {
     setPersonalFields((prev) => applyLangToFields(prev, lang));
+    setEducationFields((prev) => applyLangToFields(prev, lang));
     setFamilyFields((prev) => applyLangToFields(prev, lang));
     setContactFields((prev) => applyLangToFields(prev, lang));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -775,12 +815,14 @@ export default function BiodataForm() {
 
   const setFieldsForStep = (section: FormFieldRow["section"], next: FormFieldRow[]) => {
     if (section === "personal") setPersonalFields(next);
+    else if (section === "education") setEducationFields(next);
     else if (section === "family") setFamilyFields(next);
     else setContactFields(next);
   };
 
   const getFields = (section: FormFieldRow["section"]) => {
     if (section === "personal") return personalFields;
+    if (section === "education") return educationFields;
     if (section === "family") return familyFields;
     return contactFields;
   };
@@ -851,12 +893,17 @@ export default function BiodataForm() {
   };
 
   const buildDataFromFields = useCallback((): BiodataFormData => {
-    const all = [...personalFields, ...familyFields, ...contactFields];
+    const all = [...personalFields, ...educationFields, ...familyFields, ...contactFields];
     const next: BiodataFormData = { ...data };
     // Reset every value that has a form row, so unchecked or deleted rows vanish from the preview
     for (const k of ROW_DATA_KEYS) (next as unknown as Record<string, unknown>)[k] = "";
     const customs: BiodataFormData["customFields"] = [];
-    const fieldOrder: NonNullable<BiodataFormData["fieldOrder"]> = { personal: [], family: [], contact: [] };
+    const fieldOrder: NonNullable<BiodataFormData["fieldOrder"]> = {
+      personal: [],
+      education: [],
+      family: [],
+      contact: [],
+    };
 
     for (const f of all) {
       if (!f.include) continue;
@@ -868,7 +915,9 @@ export default function BiodataForm() {
         !["maritalStatus", "gana", "diet", "disability", "complexion", "blood", "salary", "nativePlaceExtra", "hobbies", "expectations"].includes(f.key);
 
       const isCustom = !(f.key === "rashi" || f.key === "nakshatra" || f.key === "gotra" || f.key === "manglik" || known);
-      fieldOrder[f.section]!.push(isCustom ? `custom:${f.id}` : f.key);
+      const sectionKey = f.section || "personal";
+      if (!fieldOrder[sectionKey]) fieldOrder[sectionKey] = [];
+      fieldOrder[sectionKey]!.push(isCustom ? `custom:${f.id}` : f.key);
 
       if (f.key === "rashi" || f.key === "nakshatra" || f.key === "gotra") {
         (next as unknown as Record<string, unknown>)[f.key] = shown;
@@ -889,26 +938,34 @@ export default function BiodataForm() {
     next.fieldOrder = fieldOrder;
     next.fullName = personalFields.find((f) => f.key === "fullName")?.value || data.fullName;
     return next;
-  }, [data, personalFields, familyFields, contactFields]);
+  }, [data, personalFields, educationFields, familyFields, contactFields]);
 
   const next = () => {
     setError("");
 
     // Current step fields that are included must be filled before Next
     const sectionFields =
-      step === 0 ? personalFields : step === 1 ? familyFields : contactFields;
+      step === 0
+        ? personalFields
+        : step === 1
+          ? educationFields
+          : step === 2
+            ? familyFields
+            : contactFields;
 
     const missing = sectionFields.filter(
       (f) => f.include && (f.required || findDef(f.key)?.required) && !(f.value || "").trim()
     );
 
     if (missing.length > 0) {
+      const errs: Record<string, string> = {};
+      for (const f of missing) {
+        errs[f.id] = `${f.label} is required`;
+      }
+      setFieldErrors(errs);
       const names = missing.map((f) => f.label).slice(0, 4).join(", ");
       const more = missing.length > 4 ? ` +${missing.length - 4} more` : "";
-      setError(
-        `Please fill all fields before Next Step: ${names}${more}`
-      );
-      // Focus first empty included field
+      setError(`Please fill required fields: ${names}${more}`);
       try {
         const key = missing[0]?.key;
         if (key) {
@@ -916,20 +973,37 @@ export default function BiodataForm() {
             `[data-field-key="${key}"]`
           );
           el?.focus();
+          el?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       } catch {
         /* ignore */
       }
       return;
     }
+    setFieldErrors({});
 
-    // Format checks (phone length, email, PIN, date of birth)
-    for (const f of sectionFields) {
-      if (!f.include) continue;
-      const err = validateValue(f.key, f.value, f.label);
-      if (err) {
-        setError(err);
-        document.querySelector<HTMLInputElement>(`[data-field-key="${f.key}"]`)?.focus();
+    // Format checks (phone length, email, PIN, date of birth) — show under each field
+    {
+      const formatErrs: Record<string, string> = {};
+      for (const f of sectionFields) {
+        if (!f.include) continue;
+        const err = validateValue(f.key, f.value, f.label);
+        if (err) formatErrs[f.id] = err;
+      }
+      if (Object.keys(formatErrs).length > 0) {
+        setFieldErrors(formatErrs);
+        const first = sectionFields.find((f) => formatErrs[f.id]);
+        setError(first ? formatErrs[first.id] : "Please fix the highlighted fields");
+        try {
+          const key = first?.key;
+          if (key) {
+            document
+              .querySelector<HTMLInputElement>(`[data-field-key="${key}"]`)
+              ?.focus();
+          }
+        } catch {
+          /* ignore */
+        }
         return;
       }
     }
@@ -945,7 +1019,8 @@ export default function BiodataForm() {
     // Save snapshot into main data, then advance
     setData(buildDataFromFields());
 
-    if (step < 2) {
+    // 4 steps: 0 personal → 1 education → 2 family → 3 contact → preview
+    if (step < 3) {
       setStep(step + 1);
       scrollToFormTop();
       return;
@@ -981,6 +1056,7 @@ export default function BiodataForm() {
       void savePaidSnapshot({
         data: { ...buildDataFromFields(), templateId: data.templateId },
         personalFields,
+        educationFields: educationFields,
         familyFields,
         contactFields,
         exp: a.exp,
@@ -1039,6 +1115,7 @@ export default function BiodataForm() {
       void savePaidSnapshot({
         data,
         personalFields,
+        educationFields: educationFields,
         familyFields,
         contactFields,
         exp: accessExp,
@@ -1047,7 +1124,7 @@ export default function BiodataForm() {
     }, 800);
     return () => window.clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paid, hydrated, data, personalFields, familyFields, contactFields, accessExp, paidIdentity]);
+  }, [paid, hydrated, data, personalFields, educationFields, familyFields, contactFields, accessExp, paidIdentity]);
 
   // The window ended: Edit disappears and the stored biodata is deleted. Only "New" is left.
   useEffect(() => {
@@ -1080,7 +1157,8 @@ export default function BiodataForm() {
       return;
     }
     try {
-      sessionStorage.removeItem(SESSION_KEY);
+      try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+      try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
     } catch {
       /* ignore */
     }
@@ -1094,6 +1172,7 @@ export default function BiodataForm() {
       mantra: t(lng, "defaultMantra") || initialData.mantra,
     });
     setPersonalFields(applyLangToFields(defaultPersonalFields(), lng));
+    setEducationFields(applyLangToFields(defaultEducationFields(), lng));
     setFamilyFields(applyLangToFields(defaultFamilyFields(), lng));
     setContactFields(applyLangToFields(defaultContactFields(), lng));
     setStep(0);
@@ -1103,7 +1182,7 @@ export default function BiodataForm() {
     scrollToFormTop();
   };
 
-  /** "Edit": bring back the biodata that was paid for (only while the 30-minute window is open). */
+  /** "Edit": bring back the biodata that was paid for (only while the 12-hour window is open). */
   const editPaid = async () => {
     const snap = await loadPaidSnapshot();
     if (!snap) {
@@ -1115,6 +1194,7 @@ export default function BiodataForm() {
     if (cur && cur !== snap.data.fullName && !window.confirm("Replace what is on the screen with your paid biodata?")) return;
     setData(snap.data);
     setPersonalFields(snap.personalFields);
+    setEducationFields(snap.educationFields?.length ? snap.educationFields : defaultEducationFields());
     setFamilyFields(snap.familyFields);
     setContactFields(snap.contactFields);
     setStep(0);
@@ -1239,7 +1319,7 @@ export default function BiodataForm() {
   };
 
   const currentSection: FormFieldRow["section"] =
-    step === 0 ? "personal" : step === 1 ? "family" : "contact";
+    step === 0 ? "personal" : step === 1 ? "education" : step === 2 ? "family" : "contact";
   const currentFields = getFields(currentSection);
 
   const usedChipKeys = new Set(currentFields.map((f) => f.key));
@@ -1254,7 +1334,7 @@ export default function BiodataForm() {
 
   return (
     <div ref={topRef} className="mx-auto w-full max-w-5xl min-w-0 scroll-mt-16 px-0 overflow-x-hidden">
-      {/* New / Edit: Edit shows only while the paid 30-minute window is open */}
+      {/* New / Edit: Edit shows only while the paid 12-hour window is open */}
       <div className="mb-4 flex flex-wrap items-center justify-center gap-2.5">
         {canEdit && (
           <button
@@ -1479,7 +1559,7 @@ export default function BiodataForm() {
                     >
                       <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#f0ebe3] to-[#f0ebe3]/30 ring-2 ring-[#f0ebe3]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={resolveGodSrc(data.godImage)} alt="" className="h-9 w-9 object-contain" draggable={false} />
+                        <img src={resolveGodSrc(data.godImage)} alt="" className="h-10 w-10 object-contain sm:h-11 sm:w-11" draggable={false} />
                       </span>
                       <span className="text-xs font-semibold text-[#7a5c14] underline">
                         {t(lang, "changeGod")}
@@ -1505,8 +1585,10 @@ export default function BiodataForm() {
                 {step === 0
                   ? t(lang, "personalDetails")
                   : step === 1
-                    ? t(lang, "familyDetails")
-                    : t(lang, "contactDetails")}
+                    ? t(lang, "educationCareer") || "Education & Career"
+                    : step === 2
+                      ? t(lang, "familyDetails")
+                      : t(lang, "contactDetails")}
               </h3>
 
               <div
@@ -1526,7 +1608,17 @@ export default function BiodataForm() {
                   >
                     <FieldRow
                       field={f}
-                      onChange={(id, patch) => onFieldChange(currentSection, id, patch)}
+                      onChange={(id, patch) => {
+                        onFieldChange(currentSection, id, patch);
+                        if (patch.value !== undefined) {
+                          setFieldErrors((prev) => {
+                            if (!prev[id]) return prev;
+                            const n = { ...prev };
+                            delete n[id];
+                            return n;
+                          });
+                        }
+                      }}
                       onMove={(id, dir) => onFieldMove(currentSection, id, dir)}
                       onRemove={
                         f.required || findDef(f.key)?.required ? undefined : (id) => onFieldRemove(currentSection, id)
@@ -1536,6 +1628,18 @@ export default function BiodataForm() {
                       includeText={t(lang, "include")}
                       selectText={t(lang, "select")}
                       language={lang}
+                      fieldError={fieldErrors[f.id]}
+                      onValidate={(id, message) => {
+                        setFieldErrors((prev) => {
+                          if (!message) {
+                            if (!prev[id]) return prev;
+                            const n = { ...prev };
+                            delete n[id];
+                            return n;
+                          }
+                          return { ...prev, [id]: message };
+                        });
+                      }}
                       onTranslateValue={(id, value, src) =>
                         onFieldChange(currentSection, id, { value, latin: src, latinOut: value })
                       }
@@ -1623,7 +1727,7 @@ export default function BiodataForm() {
                   onClick={next}
                   className="min-h-[48px] w-full rounded-xl bg-[#7a5c14] px-6 py-3 text-sm font-bold text-white shadow-md touch-manipulation hover:bg-[#654a0f] sm:w-auto sm:py-2.5"
                 >
-                  {step < 2 ? t(lang, "nextStep") : t(lang, "previewBiodata")}
+                  {step < 3 ? t(lang, "nextStep") : t(lang, "previewBiodata")}
                 </button>
               </div>
             </div>
@@ -1789,7 +1893,7 @@ export default function BiodataForm() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="mb-4 text-lg font-bold text-stone-800">{t(lang, "selectGod")}</h3>
-            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+            <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-6 sm:gap-3">
               {GOD_IMAGES.map((g) => (
                 <button
                   key={g.id}
@@ -1799,15 +1903,20 @@ export default function BiodataForm() {
                     setShowGodModal(false);
                   }}
                   className={cn(
-                    "flex aspect-square flex-col items-center justify-center rounded-xl border-2 bg-[#faf6eb]/50 text-3xl transition hover:border-[#c4a35a] hover:bg-[#faf6eb]",
+                    "flex aspect-square flex-col items-center justify-center rounded-xl border-2 bg-white p-1.5 transition hover:border-[#c4a35a] hover:bg-[#faf8f5] sm:p-2",
                     resolveGodSrc(data.godImage) === g.src
-                      ? "border-[#c4a35a] ring-2 ring-[#f0ebe3]"
+                      ? "border-[#c4a35a] ring-2 ring-[#e8d5a3]"
                       : "border-stone-100"
                   )}
                   title={g.label}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g.src} alt={g.label} className="h-10 w-10 object-contain" draggable={false} />
+                  <img
+                    src={g.src}
+                    alt={g.label}
+                    className="h-full w-full max-h-[52px] object-contain sm:max-h-[64px]"
+                    draggable={false}
+                  />
                 </button>
               ))}
             </div>

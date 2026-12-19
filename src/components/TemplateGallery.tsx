@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { isHandMade, templateImageSrc } from "@/lib/templates";
+import { isHandMade, templateImageSrc, templateImageFallbacks } from "@/lib/templates";
 import TemplateCategoryTabs, { templatesForTab, tabButtonId, type TemplateTab } from "./TemplateCategoryTabs";
 import Pagination, { usePagination } from "./Pagination";
 
@@ -104,6 +104,15 @@ export default function TemplateGallery({
               className="h-full max-h-full w-full object-contain object-center transition duration-300 group-hover:scale-[1.02]"
               loading="lazy"
               decoding="async"
+              onError={(e) => {
+                const img = e.currentTarget;
+                const list = templateImageFallbacks(t.id);
+                const i = Number(img.dataset.fb || "0");
+                if (i < list.length - 1) {
+                  img.dataset.fb = String(i + 1);
+                  img.src = list[i + 1];
+                }
+              }}
             />
             {selectedId === t.id && (
               <span className="absolute left-3 top-3 z-10 rounded-md bg-[#c4a35a] px-2.5 py-1 text-[11px] font-bold text-[#1c1917] shadow">

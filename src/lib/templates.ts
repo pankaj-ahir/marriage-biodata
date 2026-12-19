@@ -277,9 +277,29 @@ export function isHandMade(id: string): boolean {
   return HAND_IDS.has(id);
 }
 
+/** Preview image path for gallery cards. Uses files that actually exist in /public/templates. */
 export function templateImageSrc(id: string): string {
-  // Small WebP thumbnails (~15-60 KB) instead of the full artwork
-  return HAND_IDS.has(id) ? `/templates/thumb/${id}.webp` : `/templates/art/thumb/${id}.webp`;
+  // Hand-made: /templates/{id}.webp (or .png). Art-generated: /templates/art/{id}.webp
+  // (old /templates/thumb paths were never shipped — that caused blank cards)
+  if (HAND_IDS.has(id)) return `/templates/${id}.webp`;
+  return `/templates/art/${id}.webp`;
+}
+
+/** Optional fallbacks if primary src 404s (used by gallery onError). */
+export function templateImageFallbacks(id: string): string[] {
+  if (HAND_IDS.has(id)) {
+    return [
+      `/templates/${id}.webp`,
+      `/templates/${id}.png`,
+      `/templates/${id}.bg.webp`,
+      `/templates/thumb/${id}.webp`,
+    ];
+  }
+  return [
+    `/templates/art/${id}.webp`,
+    `/templates/art/thumb/${id}.webp`,
+    `/templates/${id}.webp`,
+  ];
 }
 
 export function getTemplate(id: string): Template {

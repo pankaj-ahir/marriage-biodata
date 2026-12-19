@@ -18,7 +18,7 @@ export interface CustomField {
   value: string;
   include?: boolean;
   /** Step the field was added in, so the preview/PDF can show it in the same section */
-  section?: "personal" | "family" | "contact";
+  section?: "personal" | "education" | "family" | "contact";
 }
 
 /** Single form row: editable label, value, include, order */
@@ -32,7 +32,7 @@ export interface FormFieldRow {
   options?: string[];
   placeholder?: string;
   required?: boolean;
-  section: "personal" | "family" | "contact";
+  section: "personal" | "education" | "family" | "contact";
 }
 
 export interface BiodataFormData {
@@ -68,7 +68,7 @@ export interface BiodataFormData {
   godImage?: string; // emoji or data URL
   customFields: CustomField[];
   /** User-arranged row order per section. Keys: built-in field key, or `custom:<id>` */
-  fieldOrder?: Partial<Record<"personal" | "family" | "contact", string[]>>;
+  fieldOrder?: Partial<Record<"personal" | "education" | "family" | "contact", string[]>>;
 }
 
 export interface Template {

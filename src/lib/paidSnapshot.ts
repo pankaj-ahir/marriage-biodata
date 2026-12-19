@@ -12,6 +12,7 @@ const KEY = "paid-biodata";
 export interface PaidSnapshot {
   data: BiodataFormData;
   personalFields: FormFieldRow[];
+  educationFields: FormFieldRow[];
   familyFields: FormFieldRow[];
   contactFields: FormFieldRow[];
   /** end of the free-edit window, ms since epoch */

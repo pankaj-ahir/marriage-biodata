@@ -1,6 +1,6 @@
 import type { BiodataFormData } from "@/lib/types";
 
-export type Section = "personal" | "family" | "contact";
+export type Section = "personal" | "education" | "family" | "contact";
 export type KeyedRow = { key: string; label: string; value?: string };
 export type Row = [string, string | undefined];
 

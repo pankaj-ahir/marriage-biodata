@@ -203,21 +203,40 @@ img.h-full.w-full.object-contain.object-center.transition.duration-300.group-hov
 
 
 
-/* Mobile (default, badhi screen par) */
-.site-logo {
+/* Site logos — full height in header, no double box / white plate */
+.site-logo-old,
+.site-logo-new {
   display: block;
   flex-shrink: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+  padding: 0 !important;
+  /* pure white logo plate blends into cream header */
+  mix-blend-mode: multiply;
+}
+.site-logo-new {
+  height: 100%;
   width: auto;
-  max-width: none;
-  height: 80px;
+  max-height: 68px;
+  object-fit: contain;
+  object-position: left center;
+}
+@media (min-width: 640px) {
+  .site-logo-new {
+    max-height: 100px;
+  }
+}
+/* Footer is dark — don't multiply (would look muddy) */
+footer .site-logo-old,
+footer .site-logo-new,
+footer img[src*="logo"] {
+  mix-blend-mode: normal;
+  filter: none;
+  max-height: 72px;
+  height: 64px;
+  width: auto;
 }
 
-/* Tablet ane desktop (640px ke vadhare) */
-.site-logo {
-  display: block;
-  flex-shrink: 0;
-  width: auto;
-  max-width: none;
-  height: 80px;
-}
 

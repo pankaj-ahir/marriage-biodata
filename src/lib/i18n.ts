@@ -6,6 +6,7 @@ type Dict = Record<string, string>;
 const en: Dict = {
   // steps
   stepInfo: "Info",
+  stepEducation: "Education",
   stepFamily: "Family",
   stepContact: "Contact",
   // header fields
@@ -29,6 +30,7 @@ const en: Dict = {
   tip5: "Auto 4:5 crop",
   // sections
   personalDetails: "Personal Details",
+  educationCareer: "Education & Career",
   familyDetails: "Family Details",
   contactDetails: "Contact Details",
   addMore: "Add more details (optional)",
@@ -111,6 +113,7 @@ const en: Dict = {
 
 const gu: Dict = {
   stepInfo: "માહિતી",
+  stepEducation: "શિક્ષણ",
   stepFamily: "પરિવાર",
   stepContact: "સંપર્ક",
   title: "શીર્ષક",
@@ -131,6 +134,7 @@ const gu: Dict = {
   tip4: "ફોર્મલ પોશાક",
   tip5: "આપમેળે 4:5 ક્રોપ",
   personalDetails: "વ્યક્તિગત વિગતો",
+  educationCareer: "શિક્ષણ અને કારકિર્દી",
   familyDetails: "પરિવારની વિગતો",
   contactDetails: "સંપર્ક વિગતો",
   addMore: "વધુ વિગતો ઉમેરો (વૈકલ્પિક)",
@@ -210,6 +214,7 @@ const gu: Dict = {
 
 const hi: Dict = {
   stepInfo: "जानकारी",
+  stepEducation: "शिक्षा",
   stepFamily: "परिवार",
   stepContact: "संपर्क",
   title: "शीर्षक",
@@ -230,6 +235,7 @@ const hi: Dict = {
   tip4: "औपचारिक पोशाक",
   tip5: "ऑटो 4:5 क्रॉप",
   personalDetails: "व्यक्तिगत विवरण",
+  educationCareer: "शिक्षा और करियर",
   familyDetails: "पारिवारिक विवरण",
   contactDetails: "संपर्क विवरण",
   addMore: "और विवरण जोड़ें (वैकल्पिक)",
@@ -309,6 +315,7 @@ const hi: Dict = {
 
 const mr: Dict = {
   stepInfo: "माहिती",
+  stepEducation: "शिक्षण",
   stepFamily: "कुटुंब",
   stepContact: "संपर्क",
   title: "शीर्षक",
@@ -329,6 +336,7 @@ const mr: Dict = {
   tip4: "औपचारिक पोशाख",
   tip5: "ऑटो 4:5 क्रॉप",
   personalDetails: "वैयक्तिक तपशील",
+  educationCareer: "शिक्षण आणि करिअर",
   familyDetails: "कौटुंबिक तपशील",
   contactDetails: "संपर्क तपशील",
   addMore: "अधिक तपशील जोडा (पर्यायी)",
@@ -408,6 +416,7 @@ const mr: Dict = {
 
 const te: Dict = {
   stepInfo: "సమాచారం",
+  stepEducation: "విద్య",
   stepFamily: "కుటుంబం",
   stepContact: "సంప్రదింపు",
   title: "శీర్షిక",
@@ -428,6 +437,7 @@ const te: Dict = {
   tip4: "ఫార్మల్ దుస్తులు",
   tip5: "ఆటో 4:5 క్రాప్",
   personalDetails: "వ్యక్తిగత వివరాలు",
+  educationCareer: "విద్య మరియు కెరీర్",
   familyDetails: "కుటుంబ వివరాలు",
   contactDetails: "సంప్రదింపు వివరాలు",
   addMore: "మరిన్ని వివరాలు జోడించండి (ఐచ్ఛికం)",
@@ -507,6 +517,7 @@ const te: Dict = {
 
 const bn: Dict = {
   stepInfo: "তথ্য",
+  stepEducation: "শিক্ষা",
   stepFamily: "পরিবার",
   stepContact: "যোগাযোগ",
   title: "শিরোনাম",
@@ -527,6 +538,7 @@ const bn: Dict = {
   tip4: "আনুষ্ঠানিক পোশাক",
   tip5: "অটো 4:5 ক্রপ",
   personalDetails: "ব্যক্তিগত বিবরণ",
+  educationCareer: "শিক্ষা ও ক্যারিয়ার",
   familyDetails: "পারিবারিক বিবরণ",
   contactDetails: "যোগাযোগের বিবরণ",
   addMore: "আরও বিবরণ যোগ করুন (ঐচ্ছিক)",

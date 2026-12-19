@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { TEMPLATES, templateImageSrc } from "@/lib/templates";
+import { TEMPLATES, templateImageSrc, templateImageFallbacks } from "@/lib/templates";
 import TemplateCategoryTabs, { templatesForTab, tabButtonId, type TemplateTab } from "./TemplateCategoryTabs";
 import Pagination, { PAGE_SIZE, usePagination } from "./Pagination";
 import { cn } from "@/lib/utils";
@@ -99,6 +99,15 @@ export default function TemplateCarousel({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={templateImageSrc(tpl.id)}
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    const list = templateImageFallbacks(tpl.id);
+                    const i = Number(img.dataset.fb || "0");
+                    if (i < list.length - 1) {
+                      img.dataset.fb = String(i + 1);
+                      img.src = list[i + 1];
+                    }
+                  }}
                   alt={`${tpl.name} template`}
                   width={600}
                   height={848}

@@ -17,7 +17,7 @@ export interface CustomField {
   label: string;
   value: string;
   include?: boolean;
-  section?: "personal" | "family" | "contact";
+  section?: "personal" | "education" | "family" | "contact";
 }
 
 /** Single form row: editable label, value, include, order */
@@ -33,7 +33,7 @@ export interface FormFieldRow {
   required?: boolean;
   /** computed field (e.g. age) — not editable */
   readOnly?: boolean;
-  section: "personal" | "family" | "contact";
+  section: "personal" | "education" | "family" | "contact";
   /** Original (Roman) text typed by the user, kept so a language switch converts from the source, not from a previous conversion */
   latin?: string;
   /** The converted value that was produced from `latin` (if value still equals this, `latin` is the true source) */
@@ -82,7 +82,7 @@ export interface BiodataFormData {
   showGodImage?: boolean;
   customFields: CustomField[];
   /** User-arranged row order per section. Keys: built-in field key, or `custom:<id>` */
-  fieldOrder?: Partial<Record<"personal" | "family" | "contact", string[]>>;
+  fieldOrder?: Partial<Record<"personal" | "education" | "family" | "contact", string[]>>;
 }
 
 export type TemplateCategory =

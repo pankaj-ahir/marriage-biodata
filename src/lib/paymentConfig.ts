@@ -21,7 +21,7 @@ export const PAYMENT_DEFAULTS = {
   brandName: "Marriage Biodata",
   itemName: "Marriage Biodata PDF",
   /** After paying, the SAME biodata can be edited and downloaded again for this many minutes */
-  accessMinutes: 30,
+  accessMinutes: 720,
   /** Accent colour of the Razorpay window */
   themeColor: "#7a5c14",
   supportEmail: "",
@@ -34,7 +34,7 @@ export const PAYMENT_CONFIG = {
   currency: PAYMENT_DEFAULTS.currency,
   brandName: process.env.NEXT_PUBLIC_BRAND_NAME || PAYMENT_DEFAULTS.brandName,
   itemName: process.env.NEXT_PUBLIC_PAYMENT_ITEM_NAME || PAYMENT_DEFAULTS.itemName,
-  accessMinutes: 30, // fixed 30-minute paid edit window
+  accessMinutes: 720, // fixed 12-hour paid edit window
   themeColor: process.env.NEXT_PUBLIC_PAYMENT_THEME_COLOR || PAYMENT_DEFAULTS.themeColor,
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || PAYMENT_DEFAULTS.supportEmail,
   /** Public key id (rzp_test_... / rzp_live_...). The SECRET key lives only on the server. */

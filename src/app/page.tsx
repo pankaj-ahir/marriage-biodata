@@ -538,16 +538,16 @@ export default function Home() {
       <footer className="w-full border-t border-[#e7e5e4] bg-[#1c1917] py-10 text-white">
         <div className={`${shell} grid gap-8 sm:grid-cols-2 lg:grid-cols-4`}>
           <div>
-            <div className="inline-block rounded-2xl bg-[#faf8f5] p-3 shadow-lg shadow-black/30">
+            <div className="flex flex-wrap items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/logo.webp"
+                src="/logo-transparent.png"
                 alt="Marriage Biodata logo"
-                width={973}
-                height={708}
+                width={280}
+                height={88}
                 loading="lazy"
                 decoding="async"
-                className="h-auto w-36"
+                className="h-16 w-auto max-h-[80px] object-contain sm:h-20"
               />
             </div>
             <p className="mt-3 text-xs leading-relaxed text-white/70">
@@ -557,11 +557,6 @@ export default function Home() {
           <div>
             <p className="text-sm font-semibold text-[#c4a35a]">Product</p>
             <ul className="mt-2 space-y-1 text-sm text-white/75">
-              <li>
-                <a href="#create" className="inline-block py-1 hover:text-[#c4a35a]">
-                  Create
-                </a>
-              </li>
               <li>
                 <a href="/templates" className="inline-block py-1 hover:text-[#c4a35a]">
                   Templates
