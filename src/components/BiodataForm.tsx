@@ -403,7 +403,7 @@ function FieldRow({
                 onValidate(field.id, fmt || null);
               }}
               placeholder={field.placeholder}
-              autoComplete={field.key === "fullName" ? "name" : "off"}
+              autoComplete="off"
             />
           )}
         </div>
@@ -484,6 +484,42 @@ function FieldRow({
           )}
         </div>
       </div>
+
+      {/* Suggestions ALWAYS below the input field */}
+      {canSuggest && suggestions.length > 0 && (
+        <div className="mt-2 w-full rounded-xl border border-[#ebe4d8] bg-[#faf8f5] px-3 py-2 shadow-sm">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+              Suggestions
+              <span className="ml-1 rounded bg-stone-200/80 px-1.5 py-0.5 text-[9px] font-semibold normal-case text-stone-600">
+                ({LANG_SHORT[language] || language})
+              </span>
+            </span>
+            <span className="text-[10px] text-stone-400">
+              {suggestLoading ? "…" : "Enter / , → picks first"}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {suggestions.map((s, i) => (
+              <button
+                key={`${s}-${i}`}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applySuggestion(s)}
+                className={cn(
+                  "rounded-lg px-2.5 py-1 text-sm font-medium transition touch-manipulation",
+                  i === 0
+                    ? "bg-gradient-to-r from-[#f43f5e] to-[#fb923c] text-white shadow-sm"
+                    : "border border-stone-200 bg-white text-stone-800 hover:border-[#c4a35a] hover:bg-[#faf6eb]"
+                )}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {fieldError ? (
         <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
           {fieldError}
