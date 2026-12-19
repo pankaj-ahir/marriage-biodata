@@ -1581,15 +1581,22 @@ export default function BiodataForm() {
 
             {/* Fields — 2-column grid on desktop for proper alignment */}
             <div className="space-y-3">
-              <h3 className="text-sm font-bold uppercase tracking-wide text-stone-700">
-                {step === 0
-                  ? t(lang, "personalDetails")
-                  : step === 1
-                    ? t(lang, "educationCareer") || "Education & Career"
-                    : step === 2
-                      ? t(lang, "familyDetails")
-                      : t(lang, "contactDetails")}
-              </h3>
+              <div className="mb-1">
+                <h3 className="text-base font-bold tracking-wide text-stone-800 sm:text-lg">
+                  {step === 0
+                    ? t(lang, "personalDetails")
+                    : step === 1
+                      ? t(lang, "educationCareer") || "Education & Career"
+                      : step === 2
+                        ? t(lang, "familyDetails")
+                        : t(lang, "contactDetails")}
+                </h3>
+                {step === 1 && (
+                  <p className="mt-0.5 text-xs text-stone-500">
+                    Highest education, degree, college, occupation and related career details
+                  </p>
+                )}
+              </div>
 
               <div
                 className={cn(
