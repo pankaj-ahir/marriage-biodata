@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect, type KeyboardEvent } from "react";
 import { BiodataFormData, FormFieldRow, Language } from "@/lib/types";
 import TemplateCarousel from "./TemplateCarousel";
 import BiodataPreview from "./BiodataPreview";
@@ -12,7 +12,7 @@ import { PAYMENT_CONFIG, formatInr, type PaymentReceipt } from "@/lib/paymentCon
 import { loadAccess, clearAccess, authorizeDownload, payForDownload, confirmPendingPayment, getPendingPayment, PendingVerification, NetworkProblem, sameIdentity, PaymentCancelled, type StoredAccess, type Identity } from "@/lib/payment/client";
 import { loadPaidSnapshot, savePaidSnapshot, clearPaidSnapshot } from "@/lib/paidSnapshot";
 import { translateKnown } from "@/lib/valueDictionary";
-import { transliterate, hasLatinWords } from "@/lib/transliterate";
+import { transliterate, hasLatinWords, transliterateSuggestions, LANG_SHORT } from "@/lib/transliterate";
 import { cn } from "@/lib/utils";
 import { savePhotos, loadPhotos, clearPhotos } from "@/lib/photoStore";
 import { MAIN_FIELDS, OPTIONAL_GROUPS, findDef, calcAge, type FieldDef } from "@/lib/formSchema";
@@ -198,11 +198,52 @@ function FieldRow({
   onValidate?: (id: string, message: string | null) => void;
 }) {
   const [editingLabel, setEditingLabel] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const suggestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const valueRef = useRef(field.value);
   useEffect(() => {
     valueRef.current = field.value;
   }, [field.value]);
+
+  const canSuggest =
+    language !== "en" &&
+    !SKIP_TRANSLATE_KEYS.has(field.key) &&
+    field.type !== "date" &&
+    field.type !== "select" &&
+    !DIGIT_KEYS.has(field.key) &&
+    !EMAIL_KEYS.has(field.key);
+
+  const fetchSuggestions = (raw: string) => {
+    if (suggestTimer.current) clearTimeout(suggestTimer.current);
+    if (!canSuggest || !hasLatinWords(raw)) {
+      setSuggestions([]);
+      setSuggestLoading(false);
+      return;
+    }
+    setSuggestLoading(true);
+    suggestTimer.current = setTimeout(async () => {
+      const { suggestions: list } = await transliterateSuggestions(raw, language, 5);
+      if (valueRef.current === raw) {
+        setSuggestions(list);
+        setSuggestLoading(false);
+      }
+    }, 280);
+  };
+
+  const applySuggestion = (choice: string) => {
+    // Replace the last Latin word with the chosen script form; keep rest of text
+    const v = field.value || "";
+    const m = v.match(/^(.*?)([A-Za-z]+)([^A-Za-z]*)$/);
+    let next = choice;
+    if (m) {
+      next = `${m[1]}${choice}${m[3]}`;
+    }
+    onChange(field.id, { value: next, latin: v, latinOut: next });
+    setSuggestions([]);
+    if (onTranslateValue) onTranslateValue(field.id, next, v);
+  };
 
   /** Known answers via dictionary, everything else (names, places) by sound. */
   const tryAutoTranslate = async () => {
@@ -215,11 +256,28 @@ function FieldRow({
     const known = translateKnown(v, language);
     if (known) {
       if (known !== v) onTranslateValue(field.id, known, v);
+      setSuggestions([]);
       return;
     }
-    if (!hasLatinWords(v)) return;
+    if (!hasLatinWords(v)) {
+      setSuggestions([]);
+      return;
+    }
     const converted = await transliterate(v, language);
-    if (converted && valueRef.current?.trim() === v) onTranslateValue(field.id, converted, v);
+    if (converted && valueRef.current?.trim() === v) {
+      onTranslateValue(field.id, converted, v);
+      setSuggestions([]);
+    }
+  };
+
+  const onLatinKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (!suggestions.length) return;
+    if (e.key === "Enter" || e.key === "," || e.key === "ArrowRight") {
+      e.preventDefault();
+      applySuggestion(suggestions[0]);
+    } else if (e.key === "Escape") {
+      setSuggestions([]);
+    }
   };
 
   const btnIcon =
@@ -325,8 +383,15 @@ function FieldRow({
               )}
               value={field.value}
               data-field-key={field.key}
-              onChange={(e) => onChange(field.id, { value: field.type === "date" ? e.target.value : sanitizeValue(field.key, e.target.value) })}
+              onChange={(e) => {
+                const val = field.type === "date" ? e.target.value : sanitizeValue(field.key, e.target.value);
+                onChange(field.id, { value: val });
+                if (field.type !== "date") fetchSuggestions(val);
+              }}
+              onKeyDown={onLatinKeyDown}
               onBlur={() => {
+                // small delay so click on suggestion still registers
+                setTimeout(() => setSuggestions([]), 180);
                 void tryAutoTranslate();
                 if (!onValidate) return;
                 const isReq = !!(field.required || field.key === "fullName");
@@ -342,6 +407,41 @@ function FieldRow({
             />
           )}
         </div>
+
+        {/* Script suggestions (Google Input Tools style) for selected language */}
+        {canSuggest && suggestions.length > 0 && (
+          <div className="w-full rounded-xl border border-[#ebe4d8] bg-[#faf8f5] px-3 py-2 shadow-sm">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                Suggestions
+                <span className="ml-1 rounded bg-stone-200/80 px-1.5 py-0.5 text-[9px] font-semibold normal-case text-stone-600">
+                  ({LANG_SHORT[language] || language})
+                </span>
+              </span>
+              <span className="text-[10px] text-stone-400">
+                {suggestLoading ? "…" : "Enter / , → picks first"}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.map((s, i) => (
+                <button
+                  key={`${s}-${i}`}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applySuggestion(s)}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 text-sm font-medium transition touch-manipulation",
+                    i === 0
+                      ? "bg-gradient-to-r from-[#f43f5e] to-[#fb923c] text-white shadow-sm"
+                      : "border border-stone-200 bg-white text-stone-800 hover:border-[#c4a35a] hover:bg-[#faf6eb]"
+                  )}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Actions: under input on phone, beside on desktop */}
         <div className="flex items-center justify-end gap-1.5 sm:justify-start">

@@ -12,7 +12,7 @@ export async function transliterate(text: string, to: Language): Promise<string 
     const res = await fetch("/api/transliterate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, to }),
+      body: JSON.stringify({ text, to, num: 1 }),
     });
     const data = await res.json();
     const out = String(data?.text || "").trim();
@@ -21,3 +21,39 @@ export async function transliterate(text: string, to: Language): Promise<string 
     return null;
   }
 }
+
+/** Multiple script suggestions for the last Latin word (Google Input Tools style). */
+export async function transliterateSuggestions(
+  text: string,
+  to: Language,
+  num = 5
+): Promise<{ text: string; suggestions: string[] }> {
+  if (to === "en" || !hasLatinWords(text)) {
+    return { text, suggestions: [] };
+  }
+  try {
+    const res = await fetch("/api/transliterate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, to, num }),
+    });
+    const data = await res.json();
+    return {
+      text: String(data?.text || text),
+      suggestions: Array.isArray(data?.suggestions)
+        ? data.suggestions.map(String).filter(Boolean)
+        : [],
+    };
+  } catch {
+    return { text, suggestions: [] };
+  }
+}
+
+export const LANG_SHORT: Record<Language, string> = {
+  en: "en",
+  hi: "hi",
+  mr: "mr",
+  gu: "gu",
+  te: "te",
+  bn: "bn",
+};
