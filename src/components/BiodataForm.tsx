@@ -95,12 +95,14 @@ function saveSession(snap: SessionSnapshot) {
 }
 
 function makeId() {
+  // Client-only (custom fields after user click) — never use in SSR defaults
   return `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 function rowFromDef(d: FieldDef, section: FormFieldRow["section"]): FormFieldRow {
+  // Stable id so server HTML matches client first paint (avoids hydration mismatch)
   return {
-    id: makeId(),
+    id: `f-${section}-${d.key}`,
     key: d.key,
     label: d.label,
     value: "",
@@ -284,7 +286,11 @@ function FieldRow({
     "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e8e0d4] bg-[#faf8f5] text-[#7a5c14] transition active:scale-95 disabled:opacity-25 touch-manipulation sm:h-8 sm:w-8";
 
   return (
-    <div className="w-full max-w-full overflow-hidden rounded-xl border border-[#ebe4d8] bg-white p-3 shadow-[0_1px_4px_rgba(28,25,23,0.04)] sm:rounded-2xl sm:p-4">
+    <div
+      id={`field-row-${field.id}`}
+      data-field-id={field.id}
+      className="w-full max-w-full overflow-hidden rounded-xl border border-[#ebe4d8] bg-white p-3 shadow-[0_1px_4px_rgba(28,25,23,0.04)] sm:rounded-2xl sm:p-4"
+    >
       {/* Row 1: Label + Include — tight on mobile */}
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -408,41 +414,6 @@ function FieldRow({
           )}
         </div>
 
-        {/* Script suggestions (Google Input Tools style) for selected language */}
-        {canSuggest && suggestions.length > 0 && (
-          <div className="w-full rounded-xl border border-[#ebe4d8] bg-[#faf8f5] px-3 py-2 shadow-sm">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                Suggestions
-                <span className="ml-1 rounded bg-stone-200/80 px-1.5 py-0.5 text-[9px] font-semibold normal-case text-stone-600">
-                  ({LANG_SHORT[language] || language})
-                </span>
-              </span>
-              <span className="text-[10px] text-stone-400">
-                {suggestLoading ? "…" : "Enter / , → picks first"}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestions.map((s, i) => (
-                <button
-                  key={`${s}-${i}`}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => applySuggestion(s)}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 text-sm font-medium transition touch-manipulation",
-                    i === 0
-                      ? "bg-gradient-to-r from-[#f43f5e] to-[#fb923c] text-white shadow-sm"
-                      : "border border-stone-200 bg-white text-stone-800 hover:border-[#c4a35a] hover:bg-[#faf6eb]"
-                  )}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Actions: under input on phone, beside on desktop */}
         <div className="flex items-center justify-end gap-1.5 sm:justify-start">
           <button
@@ -542,6 +513,7 @@ export default function BiodataForm() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [error, setError] = useState("");
+  const [fieldAddedMsg, setFieldAddedMsg] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [photosReady, setPhotosReady] = useState(false);
   // Age is filled from the date of birth whenever the date changes; the user can still type or correct it.
@@ -652,6 +624,8 @@ export default function BiodataForm() {
           const isSelect = def.type === "select";
           return {
             ...r,
+            // Normalize known fields to stable ids (fixes old random ids in localStorage)
+            id: r.key.startsWith("custom-") ? r.id : `f-${r.section || "personal"}-${r.key}`,
             type: def.type ?? r.type,
             options: def.options ?? r.options,
             required: !!def.required,
@@ -995,18 +969,44 @@ export default function BiodataForm() {
     );
   };
 
+  const scrollToField = (id: string, label?: string) => {
+    setFieldAddedMsg(label ? `Added: ${label}` : "Field added — scrolled up");
+    window.setTimeout(() => setFieldAddedMsg(""), 2500);
+    // Wait for React to paint the new row, then scroll + focus
+    window.setTimeout(() => {
+      const el = document.getElementById(`field-row-${id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-[#c4a35a]", "ring-offset-2");
+        window.setTimeout(() => {
+          el.classList.remove("ring-2", "ring-[#c4a35a]", "ring-offset-2");
+        }, 1600);
+        const input = el.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+          "input:not([type=checkbox]), textarea, select"
+        );
+        input?.focus({ preventScroll: true });
+      }
+    }, 80);
+  };
+
   const addField = (section: FormFieldRow["section"], preset?: FieldDef) => {
     const list = getFields(section);
     if (preset && list.some((f) => f.key === preset.key)) {
-      return; // already added
+      // Already added — scroll to existing so user sees it
+      const existing = list.find((f) => f.key === preset.key);
+      if (existing) scrollToField(existing.id, existing.label);
+      return;
     }
     if (preset) {
       const base = rowFromDef(preset, section);
       const translated = fieldLabel(lang, preset.key);
-      setFieldsForStep(section, [
-        ...list,
-        { ...base, label: translated !== preset.key ? translated : preset.label, placeholder: lang === "en" ? preset.placeholder : fieldPlaceholder(lang, preset.key) },
-      ]);
+      const row = {
+        ...base,
+        label: translated !== preset.key ? translated : preset.label,
+        placeholder: lang === "en" ? preset.placeholder : fieldPlaceholder(lang, preset.key),
+      };
+      setFieldsForStep(section, [...list, row]);
+      scrollToField(row.id, row.label);
       return;
     }
     const row: FormFieldRow = {
@@ -1019,13 +1019,19 @@ export default function BiodataForm() {
       placeholder: t(lang, "enterValue"),
     };
     setFieldsForStep(section, [...list, row]);
+    scrollToField(row.id, row.label);
   };
 
   /** Bring back a main field the user removed earlier. */
   const restoreDefault = (section: FormFieldRow["section"], def: FieldDef) => {
-    if (getFields(section).some((f) => f.key === def.key)) return;
+    const existing = getFields(section).find((f) => f.key === def.key);
+    if (existing) {
+      scrollToField(existing.id);
+      return;
+    }
     const [row] = applyLangToFields([rowFromDef(def, section)], lang);
     setFieldsForStep(section, [...getFields(section), row]);
+    scrollToField(row.id);
   };
 
   const buildDataFromFields = useCallback((): BiodataFormData => {
@@ -1849,6 +1855,11 @@ export default function BiodataForm() {
                 <span className="text-lg leading-none">+</span>
                 {t(lang, "addField")}
               </button>
+              {fieldAddedMsg && (
+                <p className="mt-2 rounded-lg border border-[#e8dcc0] bg-[#faf6eb] px-3 py-2 text-center text-sm font-medium text-[#7a5c14]">
+                  ✓ {fieldAddedMsg} — scroll up to edit
+                </p>
+              )}
             </div>
 
             {error && (
