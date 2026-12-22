@@ -1173,7 +1173,11 @@ export default function BiodataForm() {
 
   const prev = () => {
     if (showPreview) {
+      // Always return to the form so the user can edit any field
       setShowPreview(false);
+      setError("");
+      // Stay on last form step (Contact / template) so they can re-preview quickly
+      setStep(3);
       scrollToFormTop();
       return;
     }

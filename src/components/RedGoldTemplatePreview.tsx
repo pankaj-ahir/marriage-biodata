@@ -62,8 +62,14 @@ const RedGoldTemplatePreview = forwardRef<HTMLDivElement, Props>(function RedGol
     [rowLabel(data.language, "gotra", "Gotra"), data.gotra],
     ["Complexion", complexion],
     [rowLabel(data.language, "height", "Height"), data.height],
+  ].filter(([, value]) => value && String(value).trim()) as [string, string][];
+
+  const educationRows = [
     [rowLabel(data.language, "education", "Education"), data.education],
     [rowLabel(data.language, "occupation", "Occupation"), data.occupation],
+    ...((data.customFields || [])
+      .filter((f) => f.section === "education" && f.label?.trim() && f.value?.trim())
+      .map((f) => [f.label, f.value] as [string, string])),
   ].filter(([, value]) => value && String(value).trim()) as [string, string][];
 
   const familyRows = [
@@ -98,7 +104,7 @@ const RedGoldTemplatePreview = forwardRef<HTMLDivElement, Props>(function RedGol
     const ro = cardRef.current && typeof ResizeObserver !== "undefined" ? new ResizeObserver(recalc) : null;
     if (ro && cardRef.current) ro.observe(cardRef.current);
     return () => ro?.disconnect();
-  }, [data, personalRows.length, familyRows.length, contactRows.length]);
+  }, [data, personalRows.length, educationRows.length, familyRows.length, contactRows.length]);
 
   const rowStyle: CSSProperties = {
     display: "grid",
@@ -187,6 +193,7 @@ const RedGoldTemplatePreview = forwardRef<HTMLDivElement, Props>(function RedGol
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "2.0cqw" }}>
             {section(null, personalRows)}
+            {educationRows.length > 0 && section(sectionTitle(data.language, "educationCareer", "Education & Career"), educationRows)}
             {familyRows.length > 0 && section(sectionTitle(data.language, "familyDetails", "Family Details"), familyRows)}
             {contactRows.length > 0 && section(sectionTitle(data.language, "contactDetails", "Contact Details"), contactRows)}
           </div>

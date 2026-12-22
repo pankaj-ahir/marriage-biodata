@@ -69,6 +69,8 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
     { key: "nakshatra", label: rowLabel(data.language, "nakshatra", "Nakshatra"), value: data.nakshatra },
     { key: "manglik", label: rowLabel(data.language, "manglik", "Manglik"), value: data.manglik },
     { key: "gotra", label: rowLabel(data.language, "gotra", "Gotra"), value: data.gotra },
+  ]);
+  const education: Row[] = orderedRows(data, "education", [
     { key: "education", label: rowLabel(data.language, "education", "Higher Education"), value: data.education },
     { key: "occupation", label: rowLabel(data.language, "occupation", "Occupation"), value: data.occupation },
   ]);
@@ -89,6 +91,7 @@ const TemplateArtPreview = forwardRef<HTMLDivElement, Props>(function TemplateAr
 
   const sections = [
     { title: sectionTitle(data.language, "personalDetails", "Personal Details"), rows: has(personal) },
+    { title: sectionTitle(data.language, "educationCareer", "Education & Career"), rows: has(education) },
     { title: sectionTitle(data.language, "familyDetails", "Family Details"), rows: has(family) },
     { title: sectionTitle(data.language, "contactDetails", "Contact Details"), rows: has(contact) },
   ].filter((sec) => sec.rows.length);

@@ -5,6 +5,7 @@ import { BiodataFormData } from "@/lib/types";
 import { resolveGodSrc, isGodVisible } from "@/lib/godImages";
 import { optionLabel } from "@/lib/fieldTranslations";
 import { rowLabel, sectionTitle } from "@/lib/i18n";
+import { orderedRows } from "@/lib/orderedRows";
 import { getTemplate, getArtLayout } from "@/lib/templates";
 import TemplateArtPreview from "./TemplateArtPreview";
 import RedGoldTemplatePreview from "./RedGoldTemplatePreview";
@@ -73,8 +74,8 @@ const BiodataPreview = forwardRef<HTMLDivElement, Props>(function BiodataPreview
 
   const profilePhotos = getProfilePhotos(data);
 
-  const customRows = (data.customFields || []).filter(
-    (f) => f.label?.trim() && f.value?.trim()
+    const customRows = (data.customFields || []).filter(
+    (f) => f.label?.trim() && f.value?.trim() && f.section !== "education" && f.section !== "family" && f.section !== "contact"
   );
 
   // ——— RED & GOLD TRADITIONAL ———
@@ -153,11 +154,21 @@ const BiodataPreview = forwardRef<HTMLDivElement, Props>(function BiodataPreview
               <Line label={rowLabel(data.language, "gotra", "Gotra")} value={data.gotra} />
               <Line label={rowLabel(data.language, "manglik", "Manglik")} value={data.manglik} />
 
-              <SectionBar icon="🎓" title={sectionTitle(data.language, "education", "EDUCATION")} />
-              <Line label={rowLabel(data.language, "education", "Highest Qualification")} value={data.education} />
-
-              <SectionBar icon="💼" title={sectionTitle(data.language, "occupation", "OCCUPATION")} />
-              <Line label={rowLabel(data.language, "occupation", "Profession")} value={data.occupation} />
+              {(() => {
+                const eduRows = orderedRows(data, "education", [
+                  { key: "education", label: rowLabel(data.language, "education", "Highest Qualification"), value: data.education },
+                  { key: "occupation", label: rowLabel(data.language, "occupation", "Profession"), value: data.occupation },
+                ]).filter(([, v]) => v && String(v).trim());
+                if (!eduRows.length) return null;
+                return (
+                  <>
+                    <SectionBar icon="🎓" title={sectionTitle(data.language, "educationCareer", "EDUCATION & CAREER")} />
+                    {eduRows.map(([lab, val]) => (
+                      <Line key={lab} label={lab} value={val} />
+                    ))}
+                  </>
+                );
+              })()}
 
               <SectionBar icon="🏠" title={sectionTitle(data.language, "address", "ADDRESS")} />
               <Line label={rowLabel(data.language, "address", "Present Address")} value={data.address} />
