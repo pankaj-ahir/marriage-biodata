@@ -538,6 +538,8 @@ export default function BiodataForm() {
   const [accessExp, setAccessExp] = useState<number | null>(null); // end of the free-edit window
   const [paidIdentity, setPaidIdentity] = useState<Identity | undefined>(undefined);
   const [snapshotExists, setSnapshotExists] = useState(false);
+  /** After “New biodata”, hide Edit until user explicitly restores paid data */
+  const [workingFresh, setWorkingFresh] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null); // paid, but not confirmed yet
   const [confirming, setConfirming] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -1287,7 +1289,8 @@ export default function BiodataForm() {
     return () => window.clearTimeout(tm);
   }, [accessExp]);
 
-  const canEdit = PAYMENT_CONFIG.enabled && paid && snapshotExists;
+  const canRestorePaid = PAYMENT_CONFIG.enabled && paid && snapshotExists;
+  const canEdit = canRestorePaid && !workingFresh;
   const minutesLeft = accessExp !== null ? Math.max(1, Math.ceil((accessExp - now) / 60000)) : 0;
 
   /** "New biodata": a clean form (a new biodata needs its own payment). */
@@ -1297,7 +1300,7 @@ export default function BiodataForm() {
       hasData &&
       !window.confirm(
         "Start a NEW biodata? Everything on the screen now will be cleared." +
-          (canEdit ? `\n\nYour paid biodata stays available under “Edit” for ${minutesLeft} more min.` : "")
+          (canRestorePaid ? `\n\nYour paid biodata can be restored later for ${minutesLeft} more min.` : "")
       )
     ) {
       return;
@@ -1325,6 +1328,7 @@ export default function BiodataForm() {
     setShowPreview(false);
     setShowReceipt(false);
     setError("");
+    setWorkingFresh(true); // hide “Edit my biodata” while creating a new one
     scrollToFormTop();
   };
 
@@ -1347,6 +1351,7 @@ export default function BiodataForm() {
     setShowPreview(false);
     setShowReceipt(false);
     setError("");
+    setWorkingFresh(false);
     scrollToFormTop();
   };
 
