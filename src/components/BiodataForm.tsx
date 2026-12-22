@@ -1480,7 +1480,7 @@ export default function BiodataForm() {
 
   return (
     <div ref={topRef} className="mx-auto w-full max-w-5xl min-w-0 scroll-mt-16 px-0 overflow-x-hidden">
-      {/* New / Edit: Edit shows only while the paid 12-hour window is open */}
+      {/* Edit + New biodata side by side */}
       <div className="mb-4 flex flex-wrap items-center justify-center gap-2.5">
         {canEdit && (
           <button
@@ -1492,15 +1492,13 @@ export default function BiodataForm() {
             <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">{minutesLeft} min left</span>
           </button>
         )}
-        {!canEdit && (
-          <button
-            type="button"
-            onClick={startNew}
-            className="inline-flex items-center gap-2 rounded-full border border-[#c4a35a] bg-white px-5 py-2.5 text-sm font-semibold text-[#7a5c14] shadow-sm transition hover:bg-[#faf6eb]"
-          >
-            <span aria-hidden>＋</span> New biodata
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={startNew}
+          className="inline-flex items-center gap-2 rounded-full border border-[#c4a35a] bg-white px-5 py-2.5 text-sm font-semibold text-[#7a5c14] shadow-sm transition hover:bg-[#faf6eb]"
+        >
+          <span aria-hidden>＋</span> New biodata
+        </button>
       </div>
       {!showPreview && (
         <div className="mb-6 flex flex-wrap items-center justify-center gap-2 sm:mb-8">
@@ -1919,6 +1917,17 @@ export default function BiodataForm() {
               className="inline-flex items-center gap-2 rounded-xl bg-[#2d3748] px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-[#1a202c]"
             >
               <span aria-hidden>✎</span> Edit Biodata
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm("Start a new biodata? Current form data on screen will be cleared.")) {
+                  startNew();
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border-2 border-[#c4a35a] bg-white px-6 py-3 text-sm font-semibold text-[#7a5c14] shadow-sm transition hover:bg-[#faf6eb]"
+            >
+              <span aria-hidden>＋</span> New biodata
             </button>
             <button
               type="button"
