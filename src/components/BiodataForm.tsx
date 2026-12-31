@@ -2020,7 +2020,7 @@ export default function BiodataForm() {
 
             <div className="mt-5 space-y-3">
               <a
-                href="mailto:Pankajahir526@gmail.com"
+                href="mailto:support@bestmarriagebiodata.com"
                 className="flex items-center gap-4 rounded-xl border border-[#f0e6c8] bg-white px-4 py-3.5 shadow-sm transition hover:border-[#e67e22]/40 hover:shadow-md"
               >
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#fff3e0] text-xl">
@@ -2029,7 +2029,7 @@ export default function BiodataForm() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-stone-500">Email Support:</p>
                   <p className="truncate text-sm font-semibold text-[#b45309] sm:text-base">
-                    Pankajahir526@gmail.com
+                    support@bestmarriagebiodata.com
                   </p>
                 </div>
               </a>

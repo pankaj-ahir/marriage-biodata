@@ -22,9 +22,10 @@ export interface FieldGroup {
 }
 
 export const GENDER_OPTIONS = [
-  "Male", "Female", "Transgender Male", "Transgender Female", "Transgender", "Non-Binary",
-  "Genderqueer", "Genderfluid", "Agender", "Bigender", "Androgynous", "Two-Spirit",
-  "Intersex", "Other", "Prefer Not to Say",
+  "Male",
+  "Female",
+  "Non-Binary",
+  "Prefer not to say",
 ];
 export const MARITAL_OPTIONS = ["Never Married", "Divorced", "Widowed", "Separated", "Annulled"];
 export const RELIGION_OPTIONS = [

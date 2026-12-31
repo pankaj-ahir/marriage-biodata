@@ -7,6 +7,9 @@ import {
   SITE_NAME,
   SITE_DESCRIPTION,
   SITE_TITLE,
+  SUPPORT_EMAIL,
+  SUPPORT_WHATSAPP,
+  SUPPORT_WHATSAPP_DISPLAY,
   FAQS,
   LANGUAGES,
 } from "@/lib/site";
@@ -87,16 +90,16 @@ const INCLUDE_FIELDS = [
 
 const TIPS = [
   {
-    title: "The Best Muslim Biodata Maker: Tools to Create Your Perfect Profile",
-    desc: "Looking to find the best Muslim biodata maker available online? Here's a roundup of the top tools to help you create a stunning profile.",
+    title: "Muslim Marriage Biodata: What to Include",
+    desc: "Guidance on education, family, and profession fields commonly used in Muslim marriage biodata, with simple tips for a clear one-page profile.",
   },
   {
-    title: "Marriage Biodata Format: Tips, Tricks, and Templates",
-    desc: "Looking to find the best marriage biodata format available online? Here's a roundup of the top tools to help you create a stunning biodata.",
+    title: "Marriage Biodata Format: Tips and Templates",
+    desc: "How to structure personal, education, family and contact sections so your biodata stays readable and complete on a single page.",
   },
   {
-    title: "How to Create Perfect Marriage Biodata Photo Poses for Boys",
-    desc: "It is essential to choose the right poses that showcase your best features and create a positive first impression.",
+    title: "Marriage Biodata Photo Tips",
+    desc: "Simple pose and lighting tips for a clear, professional photo that works well on print-ready biodata templates.",
   },
 ];
 
@@ -109,6 +112,8 @@ const JSON_LD = {
       name: SITE_NAME,
       url: SITE_URL,
       logo: { "@type": "ImageObject", url: `${SITE_URL}/icon-512.png`, width: 512, height: 512 },
+      email: SUPPORT_EMAIL,
+      contactPoint: { "@type": "ContactPoint", email: SUPPORT_EMAIL, contactType: "customer support", availableLanguage: ["English", "Hindi", "Marathi", "Gujarati"] },
     },
     {
       "@type": "WebSite",
@@ -173,7 +178,7 @@ export default function Home() {
         <div className={`${shell} grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-16 lg:py-24`}>
           <div className="min-w-0">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#c4a35a]">
-              Premium Marriage Biodata
+              Free Online Marriage Biodata Maker
             </p>
             <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
               Best Marriage Biodata
@@ -200,7 +205,7 @@ export default function Home() {
               </a>
             </div>
             <div className="mt-6 flex flex-wrap gap-4 text-sm text-white/70">
-              <span>● 191,800+ Biodatas Created</span>
+              <span>● Free templates · PDF download</span>
             </div>
           </div>
 
@@ -457,12 +462,12 @@ export default function Home() {
             <h2 className="text-center text-xl font-bold text-[#1c1917] sm:text-2xl">
               How can we support you?
             </h2>
-            <p lang="hi" className="mt-1 text-center text-sm text-stone-600">
-              किसी भी सवाल या समस्या के लिए हमसे संपर्क करें।
+            <p className="mt-1 text-center text-sm text-stone-600">
+              Contact us for any questions about creating or downloading your biodata.
             </p>
             <div className="mt-5 space-y-3">
               <a
-                href="mailto:Pankajahir526@gmail.com"
+                href={`mailto:${SUPPORT_EMAIL}`}
                 className="flex items-center gap-4 rounded-xl border border-[#f0e6c8] bg-white px-4 py-3.5 shadow-sm transition hover:border-[#b45309]/40 hover:shadow-md"
               >
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#fff3e0] text-xl">
@@ -471,12 +476,12 @@ export default function Home() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-stone-500">Email Support:</p>
                   <p className="truncate text-sm font-semibold text-[#b45309] sm:text-base">
-                    Pankajahir526@gmail.com
+                    {SUPPORT_EMAIL}
                   </p>
                 </div>
               </a>
               <a
-                href="https://wa.me/919773424517"
+                href={`https://wa.me/${SUPPORT_WHATSAPP}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-4 rounded-xl border border-[#f0e6c8] bg-white px-4 py-3.5 shadow-sm transition hover:border-[#25d366]/50 hover:shadow-md"
@@ -487,7 +492,7 @@ export default function Home() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-stone-500">WhatsApp Support:</p>
                   <p className="text-sm font-semibold text-[#15803d] sm:text-base">
-                    +91 9773424517
+                    {SUPPORT_WHATSAPP_DISPLAY}
                   </p>
                 </div>
               </a>
@@ -503,7 +508,7 @@ export default function Home() {
             Create Your Perfect Marriage Biodata Today
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm text-white/85 sm:text-base">
-            Join over 191,800 satisfied users who created their marriage biodata with us.
+            Create a clear, print-ready marriage biodata in minutes with BestMarriageBiodata.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <a
@@ -522,7 +527,7 @@ export default function Home() {
           <div className="mx-auto mt-10 max-w-2xl border-t border-white/25 pt-6">
             <div className="flex flex-wrap justify-center gap-6 text-sm text-white/90 sm:gap-10">
               <span className="inline-flex items-center gap-1.5">
-                <span className="text-[#facc15]">♥</span> Used by 191,800+ People
+                <span className="text-[#facc15]">♥</span> Trusted by families across India
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="text-[#facc15]">◎</span> Multiple Languages
@@ -585,13 +590,13 @@ export default function Home() {
             <p className="text-sm font-semibold text-[#c4a35a]">Support</p>
             <ul className="mt-2 space-y-1 text-sm text-white/75">
               <li>
-                <a href="mailto:Pankajahir526@gmail.com" className="inline-block py-1 hover:text-[#c4a35a]">
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-block py-1 hover:text-[#c4a35a]">
                   Email
                 </a>
               </li>
               <li>
                 <a
-                  href="https://wa.me/919773424517"
+                  href={`https://wa.me/${SUPPORT_WHATSAPP}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-block py-1 hover:text-[#c4a35a]"

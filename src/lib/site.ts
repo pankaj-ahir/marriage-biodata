@@ -5,6 +5,12 @@ export const SITE_URL = "https://bestmarriagebiodata.com";
 export const SITE_NAME = "BestMarriageBiodata";
 export const BRAND_NAME = "BestMarriageBiodata";
 
+/** Branded support contacts (audit: avoid personal Gmail as primary) */
+export const SUPPORT_EMAIL = "support@bestmarriagebiodata.com";
+export const SUPPORT_WHATSAPP = "919773424517";
+export const SUPPORT_WHATSAPP_DISPLAY = "+91 97734 24517";
+
+
 export const SITE_TITLE = "BestMarriageBiodata – Create Marriage Biodata PDF Online";
 export const SITE_DESCRIPTION = `Create a marriage biodata online in minutes with BestMarriageBiodata. Pick from ${TEMPLATES.length} templates, fill details in 6 languages and download a print-ready PDF. No signup needed.`;
 
