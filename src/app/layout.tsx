@@ -32,6 +32,8 @@ export const metadata: Metadata = {
     "free biodata maker",
     "marriage biodata",
     "marriage biodata format",
+    "best marriage biodata format",
+    "BestMarriageBiodata",
     "biodata for marriage PDF",
     "gujarati biodata",
     "marathi biodata",

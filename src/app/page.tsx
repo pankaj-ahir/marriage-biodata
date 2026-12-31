@@ -176,14 +176,14 @@ export default function Home() {
               Premium Marriage Biodata
             </p>
             <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
-              Free Marriage Biodata
+              Best Marriage Biodata
               <br className="hidden sm:block" />
-              Maker For All Formats
+              Format For All
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/70 sm:text-[15px]">
-              Create beautiful bio data for marriage in Marathi, Hindi, English,
-              Gujarati, Telugu, Bengali and more within minutes. Free biodata
-              maker available in PDF and Word formats.
+              Create beautiful marriage biodata with BestMarriageBiodata in Marathi,
+              Hindi, English, Gujarati, Telugu, Bengali and more within minutes.
+              Print-ready PDF and Word formats.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
@@ -551,7 +551,7 @@ export default function Home() {
               />
             </div>
             <p className="mt-3 text-xs leading-relaxed text-white/70">
-              Free online marriage biodata maker for India. Create beautiful biodata in minutes.
+              BestMarriageBiodata — online marriage biodata maker for India. Create beautiful biodata in minutes.
             </p>
           </div>
           <div>
