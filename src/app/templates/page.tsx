@@ -5,10 +5,10 @@ import { TEMPLATES } from "@/lib/templates";
 import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "All Marriage Biodata Templates",
+  title: "All BestMarriageBiodata Templates",
   description: `Browse all ${TEMPLATES.length} marriage biodata templates — Hindu, Muslim, Sikh, Christian, Jain, Buddhist and modern designs. Pick one and download a free print-ready PDF.`,
   alternates: { canonical: "/templates" },
-  openGraph: { url: "/templates", title: `All Marriage Biodata Templates | ${SITE_NAME}` },
+  openGraph: { url: "/templates", title: `All BestMarriageBiodata Templates | ${SITE_NAME}` },
 };
 
 const shell = "mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:px-10";
@@ -22,7 +22,7 @@ export default function TemplatesPage() {
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#7a5c14]">Templates</p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#1c1917] sm:text-4xl">
-              All Marriage Biodata Templates
+              All BestMarriageBiodata Templates
             </h1>
             <p className="mt-3 text-sm text-[#78716c] sm:text-base">
               {TEMPLATES.length} designs in one place. Tap any template — it opens the form with that exact design

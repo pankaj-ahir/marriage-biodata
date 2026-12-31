@@ -541,8 +541,8 @@ export default function Home() {
             <div className="flex flex-wrap items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/logo-transparent.png"
-                alt="Marriage Biodata logo"
+                src="/logo-light.png"
+                alt="BestMarriageBiodata logo"
                 width={280}
                 height={88}
                 loading="lazy"
@@ -608,7 +608,7 @@ export default function Home() {
           </div>
         </div>
         <p className="mt-8 text-center text-xs text-white/70">
-          © {new Date().getFullYear()} FreeBiodataMaker. All rights reserved.
+          © {new Date().getFullYear()} BestMarriageBiodata. All rights reserved.
         </p>
       </footer>
     </div>

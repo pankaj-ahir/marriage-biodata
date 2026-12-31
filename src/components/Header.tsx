@@ -13,12 +13,12 @@ export default function Header() {
         <Link
           href="/"
           className="flex h-full min-w-0 flex-1 items-center py-1 text-[#1c1917] sm:py-2"
-          aria-label="Marriage Biodata – FreeBiodataMaker home"
+          aria-label="BestMarriageBiodata home"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo-transparent.png"
-            alt="Marriage Biodata"
+            alt="BestMarriageBiodata"
             width={320}
             height={100}
             fetchPriority="high"
