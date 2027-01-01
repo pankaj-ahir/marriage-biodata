@@ -50,7 +50,26 @@ const E: Entry[] = [
   { en: "Pisces", hi: "मीन", mr: "मीन", gu: "મીન", te: "మీనం", bn: "মীন", alt: ["meen", "min", "mina"] },
 ];
 
-const LANGS: Language[] = ["en", "hi", "mr", "gu", "te", "bn"];
+/** Languages that have explicit dictionary rows */
+const DICT_LANGS = ["en", "hi", "mr", "gu", "te", "bn"] as const;
+type DictLang = (typeof DICT_LANGS)[number];
+
+/** Map extra Indian languages to the closest dictionary language */
+const LANG_FALLBACK: Record<Language, DictLang> = {
+  en: "en",
+  hi: "hi",
+  mr: "mr",
+  gu: "gu",
+  te: "te",
+  bn: "bn",
+  ta: "te",
+  kn: "te",
+  ml: "te",
+  pa: "hi",
+  or: "hi",
+  as: "bn",
+  ur: "hi",
+};
 
 function norm(s: string): string {
   return s
@@ -63,7 +82,7 @@ function norm(s: string): string {
 
 const INDEX = new Map<string, Entry>();
 for (const e of E) {
-  for (const l of LANGS) INDEX.set(norm(e[l]), e);
+  for (const l of DICT_LANGS) INDEX.set(norm(e[l]), e);
   for (const a of e.alt || []) INDEX.set(norm(a), e);
 }
 
@@ -86,6 +105,7 @@ export function translateKnown(text: string, to: Language): string | null {
   if (bg) return bg === v ? null : bg;
   const hit = INDEX.get(norm(v));
   if (!hit) return null;
-  const out = hit[to];
+  const dictLang = LANG_FALLBACK[to] ?? "en";
+  const out = hit[dictLang];
   return out === v ? null : out;
 }
