@@ -151,7 +151,12 @@ export const GROUP_TITLES: Record<string, Row6> = {
   showContactPerson: ["Show Contact Person Details", "સંપર્ક વ્યક્તિની વિગતો બતાવો", "संपर्क व्यक्ति का विवरण दिखाएँ", "संपर्क व्यक्तीचा तपशील दाखवा", "సంప్రదింపు వ్యక్తి వివరాలు చూపించు", "যোগাযোগকারীর বিবরণ দেখান"],
 };
 
-const IDX = { en: 0, gu: 1, hi: 2, mr: 3, te: 4, bn: 5 } as const;
+const IDX: Record<string, number> = {
+  en: 0, gu: 1, hi: 2, mr: 3, te: 4, bn: 5,
+  // closest available row until full native label sets are added
+  ta: 4, kn: 4, ml: 4, // South → Telugu row as interim
+  pa: 2, or: 2, as: 5, ur: 2, // North/East → Hindi/Bengali
+};
 export type LangCode = keyof typeof IDX;
 
 export function pick(row: Row6 | undefined, lang: string): string | undefined {

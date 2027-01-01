@@ -5,8 +5,15 @@ const ITC: Record<string, string> = {
   hi: "hi-t-i0-und",
   mr: "mr-t-i0-und",
   gu: "gu-t-i0-und",
+  ta: "ta-t-i0-und",
   te: "te-t-i0-und",
+  kn: "kn-t-i0-und",
+  ml: "ml-t-i0-und",
   bn: "bn-t-i0-und",
+  pa: "pa-t-i0-und",
+  or: "or-t-i0-und",
+  as: "as-t-i0-und",
+  ur: "ur-t-i0-und",
 };
 
 const cache = new Map<string, string[]>();

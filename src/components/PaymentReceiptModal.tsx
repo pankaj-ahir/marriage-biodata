@@ -78,7 +78,7 @@ export default function PaymentReceiptModal({ receipt, minutes, expiresAt, busy,
           </button>
         </div>
         <p className="mt-3 text-center text-[11px] text-stone-500">
-          You can edit and download this same biodata again free for {minutes} minutes
+          You can edit and download this same biodata again for {minutes} minutes
           {expiresAt ? ` (until ${new Date(expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })})` : ""}.
           A different person&apos;s biodata needs a new payment.
         </p>

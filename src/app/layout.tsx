@@ -29,7 +29,6 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   keywords: [
-    "free biodata maker",
     "marriage biodata",
     "marriage biodata format",
     "best marriage biodata format",
@@ -39,6 +38,7 @@ export const metadata: Metadata = {
     "marathi biodata",
     "hindi biodata",
     "online biodata maker",
+    "biodata PDF download",
   ],
   authors: [{ name: SITE_NAME, url: SITE_URL }],
   creator: SITE_NAME,

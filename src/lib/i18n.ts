@@ -616,7 +616,22 @@ const bn: Dict = {
   ph_motherOccupation: "যেমন গৃহিণী",
 };
 
-const TABLES: Record<Language, Dict> = { en, gu, hi, mr, te, bn };
+const TABLES: Record<Language, Dict> = {
+  en,
+  gu,
+  hi,
+  mr,
+  te,
+  bn,
+  // Extra Indian languages: UI falls back to closest script family / English
+  ta: { ...te },
+  kn: { ...te },
+  ml: { ...te },
+  pa: { ...hi },
+  or: { ...hi },
+  as: { ...bn },
+  ur: { ...hi },
+};
 
 // Labels of the extended form schema (see fieldTranslations.ts)
 for (const [key, row] of Object.entries(FIELD_LABELS)) {

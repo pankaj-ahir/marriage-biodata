@@ -12,21 +12,28 @@ export const SUPPORT_WHATSAPP_DISPLAY = "+91 97734 24517";
 
 
 export const SITE_TITLE = "BestMarriageBiodata – Create Marriage Biodata PDF Online";
-export const SITE_DESCRIPTION = `Create a marriage biodata online in minutes with BestMarriageBiodata. Pick from ${TEMPLATES.length} templates, fill details in 6 languages and download a print-ready PDF. No signup needed.`;
+export const SITE_DESCRIPTION = `Create a marriage biodata online in minutes with BestMarriageBiodata. Pick from ${TEMPLATES.length} templates, fill details in major Indian languages and download a print-ready PDF.`;
 
 export const LANGUAGES = [
-  { code: "mr", label: "मराठी" },
-  { code: "hi", label: "हिंदी" },
-  { code: "gu", label: "ગુજરાતી" },
-  { code: "te", label: "తెలుగు" },
-  { code: "bn", label: "বাংলা" },
   { code: "en", label: "English" },
+  { code: "hi", label: "हिंदी" },
+  { code: "mr", label: "मराठी" },
+  { code: "gu", label: "ગુજરાતી" },
+  { code: "ta", label: "தமிழ்" },
+  { code: "te", label: "తెలుగు" },
+  { code: "kn", label: "ಕನ್ನಡ" },
+  { code: "ml", label: "മലയാളം" },
+  { code: "bn", label: "বাংলা" },
+  { code: "pa", label: "ਪੰਜਾਬੀ" },
+  { code: "or", label: "ଓଡ଼ିଆ" },
+  { code: "as", label: "অসমীয়া" },
+  { code: "ur", label: "اردو" },
 ] as const;
 
 export const FAQS: ReadonlyArray<readonly [string, string]> = [
-  ["Is BestMarriageBiodata really free?", "Yes, basic templates are completely free. Premium formats (PDF/Word) are available for a small fee."],
-  ["What formats can I download?", "PDF, Word document, or high-quality image."],
-  ["What languages do you support?", "English, Hindi, Marathi, Gujarati, Telugu, and Bengali."],
+  ["Can I download my biodata as PDF?", "Yes. BestMarriageBiodata creates a print-ready PDF you can save and share."],
+  ["What formats can I download?", "Print-ready PDF only (optimized for A4 printing)."],
+  ["What languages do you support?", "English, Hindi, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Bengali, Punjabi, Odia, Assamese, and Urdu."],
   ["Do I need to sign up?", "No registration required. Fill details and download directly."],
   ["Is my data secure?", "Yes. Information is processed securely and not shared with third parties."],
 ];

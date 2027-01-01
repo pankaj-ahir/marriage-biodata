@@ -1,4 +1,4 @@
-export type Language = "en" | "mr" | "hi" | "gu" | "te" | "bn";
+export type Language = "en" | "hi" | "mr" | "gu" | "ta" | "te" | "kn" | "ml" | "bn" | "pa" | "or" | "as" | "ur";
 
 export type Religion =
   | "hindu"

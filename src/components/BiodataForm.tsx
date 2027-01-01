@@ -24,11 +24,18 @@ import { t, fieldLabel, fieldPlaceholder } from "@/lib/i18n";
 
 const LANGS = [
   { id: "en", label: "EN" },
-  { id: "mr", label: "मराठी" },
   { id: "hi", label: "हिंदी" },
+  { id: "mr", label: "मराठी" },
   { id: "gu", label: "ગુજરાતી" },
+  { id: "ta", label: "தமிழ்" },
   { id: "te", label: "తెలుగు" },
+  { id: "kn", label: "ಕನ್ನಡ" },
+  { id: "ml", label: "മലയാളം" },
   { id: "bn", label: "বাংলা" },
+  { id: "pa", label: "ਪੰਜਾਬੀ" },
+  { id: "or", label: "ଓଡ଼ିଆ" },
+  { id: "as", label: "অসমীয়া" },
+  { id: "ur", label: "اردو" },
 ] as const;
 
 
@@ -744,7 +751,7 @@ export default function BiodataForm() {
 
   /** Apply translated labels + placeholders when language changes */
   const applyLangToFields = useCallback((list: FormFieldRow[], language: Language) => {
-    const ALL_LANGS: Language[] = ["en", "mr", "hi", "gu", "te", "bn"];
+    const ALL_LANGS: Language[] = ["en", "hi", "mr", "gu", "ta", "te", "kn", "ml", "bn", "pa", "or", "as", "ur"];
     return list.map((f) => {
       const translated = fieldLabel(language, f.key);
       const ph = fieldPlaceholder(language, f.key);
@@ -1442,7 +1449,7 @@ export default function BiodataForm() {
     const msg =
       verdict === "different_person"
         ? `This looks like a NEW biodata (name, date of birth or mobile changed). Your earlier payment covers only the same biodata for ${PAYMENT_CONFIG.accessMinutes} minutes.\n\nPay ${formatInr(PAYMENT_CONFIG.priceInr * 100)} to download this one?`
-        : `Your ${PAYMENT_CONFIG.accessMinutes}-minute free-edit window has ended.\n\nPay ${formatInr(PAYMENT_CONFIG.priceInr * 100)} to download again?`;
+        : `Your ${PAYMENT_CONFIG.accessMinutes}-minute edit window has ended.\n\nPay ${formatInr(PAYMENT_CONFIG.priceInr * 100)} to download again?`;
     if (window.confirm(msg)) await startPayment();
   };
 
@@ -1555,8 +1562,8 @@ export default function BiodataForm() {
                 </div>
                 {data.language !== "en" && (
                   <p className="-mt-3 text-xs text-stone-600">
-                    Tip: names and places you type in English are converted to this language by sound
-                    when you leave the field. Please check the spelling.
+                    Tip: type in English — suggestion words appear under each field. Tap a chip or press
+                    Enter / comma to insert the first suggestion. Spelling is checked when you leave the field.
                   </p>
                 )}
 
@@ -1963,7 +1970,7 @@ export default function BiodataForm() {
           {PAYMENT_CONFIG.enabled && !paid && (
             <p className="text-center text-xs text-stone-500">
               One-time payment of {formatInr(PAYMENT_CONFIG.priceInr * 100)} (UPI, cards, net banking). After paying you can edit and
-              re-download the SAME biodata free for {PAYMENT_CONFIG.accessMinutes} minutes.
+              re-download the SAME biodata for {PAYMENT_CONFIG.accessMinutes} minutes.
             </p>
           )}
           {PAYMENT_CONFIG.enabled && pendingId && (

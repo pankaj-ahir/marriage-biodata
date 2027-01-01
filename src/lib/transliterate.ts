@@ -54,6 +54,13 @@ export const LANG_SHORT: Record<Language, string> = {
   hi: "hi",
   mr: "mr",
   gu: "gu",
+  ta: "ta",
   te: "te",
+  kn: "kn",
+  ml: "ml",
   bn: "bn",
+  pa: "pa",
+  or: "or",
+  as: "as",
+  ur: "ur",
 };

@@ -30,7 +30,7 @@ const HOW_STEPS = [
   {
     n: "3",
     title: "Download & Share",
-    desc: "Preview, download, and share your biodata in PDF, Word, or image format.",
+    desc: "Preview, download, and share your biodata as a print-ready PDF.",
   },
 ];
 
@@ -143,7 +143,7 @@ const JSON_LD = {
       browserRequirements: "Requires JavaScript",
       inLanguage: ["en", "hi", "mr", "gu", "te", "bn"],
       description: SITE_DESCRIPTION,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "INR", description: "Basic templates are free" },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "INR", description: "Print-ready PDF biodata" },
     },
     {
       "@type": "FAQPage",
@@ -178,7 +178,7 @@ export default function Home() {
         <div className={`${shell} grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-16 lg:py-24`}>
           <div className="min-w-0">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#c4a35a]">
-              Free Online Marriage Biodata Maker
+              Online Marriage Biodata Maker
             </p>
             <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
               Best Marriage Biodata
@@ -188,7 +188,7 @@ export default function Home() {
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/70 sm:text-[15px]">
               Create beautiful marriage biodata with BestMarriageBiodata in Marathi,
               Hindi, English, Gujarati, Telugu, Bengali and more within minutes.
-              Print-ready PDF and Word formats.
+              Download a print-ready PDF (A4).
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <a
@@ -205,7 +205,7 @@ export default function Home() {
               </a>
             </div>
             <div className="mt-6 flex flex-wrap gap-4 text-sm text-white/70">
-              <span>● Free templates · PDF download</span>
+              <span>● Beautiful templates · PDF download</span>
             </div>
           </div>
 
@@ -582,8 +582,9 @@ export default function Home() {
           <div>
             <p className="text-sm font-semibold text-[#c4a35a]">Languages</p>
             <ul className="mt-2 space-y-1 text-sm text-white/75">
-              <li>English · हिंदी · मराठी</li>
-              <li>ગુજરાતી · తెలుగు · বাংলা</li>
+              <li>English · हिंदी · मराठी · ગુજરાતી</li>
+              <li>தமிழ் · తెలుగు · ಕನ್ನಡ · മലയാളം</li>
+              <li>বাংলা · ਪੰਜਾਬੀ · ଓଡ଼ିଆ · অসমীয়া · اردو</li>
             </ul>
           </div>
           <div>

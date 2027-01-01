@@ -6,7 +6,7 @@ import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "All BestMarriageBiodata Templates",
-  description: `Browse all ${TEMPLATES.length} marriage biodata templates — Hindu, Muslim, Sikh, Christian, Jain, Buddhist and modern designs. Pick one and download a free print-ready PDF.`,
+  description: `Browse all ${TEMPLATES.length} marriage biodata templates — Hindu, Muslim, Sikh, Christian, Jain, Buddhist and modern designs. Pick one and download a print-ready PDF.`,
   alternates: { canonical: "/templates" },
   openGraph: { url: "/templates", title: `All BestMarriageBiodata Templates | ${SITE_NAME}` },
 };
